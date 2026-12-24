@@ -1,0 +1,150 @@
+// Bats thousands of balls with simulated players of different ability to check
+// the game is fair and cricket-like.
+//   node test/sim.js                 everything
+//   node test/sim.js physics         just the ball and bat tables
+//   node test/sim.js test swing      one level and one intent (swing|loft|block)
+const load = (f) => require('../js/' + f);
+['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding'].forEach(load);
+const CK = globalThis.CK;
+const [argA, argB] = process.argv.slice(2);
+const tables = !argA || argA === 'physics';
+const levels = !argA ? Object.keys(CK.LEVELS) : argA === 'physics' ? [] : [argA];
+const intents = argB ? [argB] : ['swing', 'loft', 'block'];
+
+const deg = (r) => ((r * 180) / Math.PI).toFixed(0);
+
+// 1. Deliveries do what a real pitch does.
+if (tables) console.log('\nBall height at the stumps by length (Test pace, 140 km/h)');
+if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
+  const b = CK.aimDelivery({ rel: [0.38, 2.18, -17.35], speed: 140 / 3.6, lenZ, lineX: 0.1, eb: 0.55 });
+  const at = CK.deliveryAt(b, 1.22);
+  const cr = CK.deliveryAt(b, -0.35);
+  console.log(
+    `  pitches ${(1.22 - lenZ).toFixed(1)}m from stumps -> at bat ${cr.p[1].toFixed(2)}m, at stumps ${at.p[1].toFixed(2)}m, ` +
+      `${(CK.V.len(cr.v) * 3.6).toFixed(0)} km/h, ${(cr.t * 1000).toFixed(0)}ms after release`
+  );
+}
+
+// 2. A player: reads the ball with some error, then swings a straight-line flick
+// through where they think it will be, at the time they think it will arrive.
+function playBall(level, bowler, skill, rnd, intent) {
+  const ball = CK.planDelivery(bowler, { level, rnd, over: 10 });
+  const bat = new CK.Bat(level);
+  bat.eye = [0.25, 1.78, 3.5];
+  bat.rnd = rnd;
+  const field = CK.setField(bowler, level, false);
+  const ideal = CK.idealFoot(ball.lenZ);
+  bat.footTarget = skill.feet ? ideal : 0;
+  bat.idealFoot = ideal;
+  bat.foot = bat.footTarget;
+  bat.watch(ball, 0);
+  const at = CK.deliveryAt(ball, bat.planeZ);
+  if (!at) return { r: 'left' };
+  const tx = at.p[0] + rnd.gauss() * skill.line;
+  const ty = Math.max(0.08, at.p[1] + rnd.gauss() * skill.line * 1.2);
+  const tt = at.t + (rnd.gauss() * skill.time + (skill.lag || 0)) / 1000;
+  let ang, spd;
+  if (intent === 'block') { spd = 0.3; ang = 0; }
+  else {
+    spd = 6.5;
+    // choose a sensible flick for the ball
+    const [px, py] = [at.p[0], at.p[1]];
+    if (py > 0.85) ang = px > 0.3 ? -10 : 180 + 10 * rnd();
+    else if (px > 0.25) ang = -35;
+    else if (px < -0.08) ang = 215;
+    else ang = -90 + 25 * rnd.gauss();
+    if (intent === 'loft') ang = 80;
+    ang *= CK.DEG;
+  }
+  // Practised players come through on a straight line. A newcomer waits with the
+  // mouse where they expect the ball, then flicks, half the time with a backlift.
+  const lifts = rnd() < 0.5 ? 0.35 : 0;
+  const pos = (t) => {
+    let d = CK.clamp((t - tt) * spd, -0.8, 0.8);
+    if (skill.hand && intent !== 'block') {
+      const s = t - tt;
+      d = -lifts * CK.smooth(-0.45, -0.25, s) + (lifts + 0.45) * Math.pow(CK.clamp((s + (lifts ? 0.13 : 0.02)) / 0.2, 0, 1), 1.6);
+    }
+    return [tx + Math.cos(ang) * d, ty + Math.sin(ang) * d];
+  };
+  let t = 0;
+  [bat.x, bat.y] = bat.reach(...pos(0));
+  let hit = null;
+  let pad = null;
+  const b = ball;
+  while ((b.p[2] < 1.22 || bat.touch) && t < 3) {
+    // Millisecond steps matter around the bat, not while the ball is in flight.
+    const dt = b.p[2] < -9 ? 0.004 : 0.001;
+    CK.stepDelivery(b, dt);
+    t += dt;
+    const [x, y] = pos(t);
+    bat.step(dt, x, y, t);
+    if (!pad) hit = hit || bat.track(b, t);
+    if (hit) break;
+    if (bat.done && !pad && b.p[2] > bat.planeZ + 0.12) {
+      const part = CK.hitsBody(bat, b.p);
+      if (part) { pad = part; const l = part === 'pad' && CK.lbw(b, true); return { r: l && l.out ? 'lbw' : 'pad' }; }
+    }
+  }
+  if (!hit) return { r: CK.hitsStumps(b.p[0], b.p[1]) ? 'bowled' : 'missed' };
+  const path = CK.simulateHit(hit.p, hit.out);
+  const res = CK.resolveShot(path, field, level, rnd);
+  const runs = res.type === 'four' ? 4 : res.type === 'six' ? 6 : res.type === 'fielded' ? CK.safeRuns(res.back) : 0;
+  return { r: res.type, hit, runs, res };
+}
+
+const skills = {
+  // Someone playing for the first time: reacts to a picture that is already a
+  // little old, misjudges the line by a bat's width or so, and mistimes it.
+  newcomer: { line: 0.12, time: 65, lag: 30, feet: true, hand: true },
+  novice: { line: 0.075, time: 45, feet: false },
+  decent: { line: 0.04, time: 24, feet: true },
+  expert: { line: 0.018, time: 11, feet: true },
+};
+const pct = (n, d) => ((100 * n) / d).toFixed(0).padStart(3) + '%';
+if (levels.length) for (const intent of intents) {
+  console.log(`\nIntent: ${intent}\nlevel     player   middle  edge  miss  out/ball  runs/ball  four  avg   how out`);
+  for (const lv of levels)
+    for (const sk of Object.keys(skills)) {
+      const rnd = CK.rng(7);
+      const N = 2000;
+      const edges = {};
+      const c = {};
+      const kinds = {};
+      let runs = 0;
+      const speeds = [], who = {};
+      for (let i = 0; i < N; i++) {
+        const o = playBall(CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent);
+        c[o.r] = (c[o.r] || 0) + 1;
+        if (o.hit) kinds[o.hit.kind] = (kinds[o.hit.kind] || 0) + 1;
+        runs += o.runs || 0;
+        if (o.hit) { speeds.push(Math.round(o.hit.speed * 3.6)); const w = o.res.type + ":" + (o.res.man ? o.res.man.name : ""); who[w] = (who[w] || 0) + 1; }
+        if (o.hit && (o.hit.kind === 'edge' || o.hit.kind === 'thick')) {
+          const w = o.res.man ? (o.res.type === 'caught' ? 'CT ' : '') + o.res.man.name : o.r;
+          edges[w] = (edges[w] || 0) + 1;
+        }
+      }
+      const g = (k) => c[k] || 0;
+      const outs = g('bowled') + g('lbw') + g('caught') + g('playedon');
+      console.log(
+        `${lv.padEnd(9)} ${sk.padEnd(8)} ${pct((kinds.middle || 0) + (kinds.ok || 0), N)}   ${pct((kinds.edge || 0) + (kinds.thick || 0), N)}  ${pct(g('missed') + g('pad'), N)}    ` +
+          `${pct(outs, N)}      ${(runs / N).toFixed(2)}     ${pct(g('four'), N)}  ${(runs / Math.max(1, outs)).toFixed(0).padStart(3)}   ` +
+          `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}`
+      );
+      if (process.env.SPEED) console.log("   ", JSON.stringify(speeds.sort((a,b)=>a-b).filter((_,i)=>i%Math.ceil(speeds.length/9)===0)), JSON.stringify(who));
+      if (process.env.EDGES) console.log('          edges: ' + Object.entries(edges).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => `${k} ${n}`).join(', '));
+    }
+}
+
+// 3. The swing decides the shot: perfect contact, varying flick and timing.
+if (tables) console.log('\nMiddled ball, knee high: direction and speed off the bat (0 = straight, + off, - leg)');
+if (tables) for (const [name, dx, dy] of [['down', 0, -1], ['down+right', 0.7, -0.7], ['right', 1, 0], ['up+right', 0.7, 0.7], ['up', 0, 1], ['up+left', -0.7, 0.7], ['left', -1, 0], ['down+left', -0.7, -0.7]]) {
+  const row = [-0.8, 0, 0.8].map((tau) => {
+    const bat = new CK.Bat(CK.LEVELS.test);
+    bat.rnd = () => 0.5;
+    const o = bat.contact({ u: 0, v: 0, tau, theta: 0, energy: 7, dirX: dx, dirY: dy, x: 0.1, y: 0.4, p: [0.1, 0.4, -0.35], vel: [0, 1, 30] });
+    const el = Math.atan2(o.out[1], Math.hypot(o.out[0], o.out[2]));
+    return `${deg(Math.atan2(o.out[0], -o.out[2])).padStart(4)}° loft ${deg(el).padStart(3)}° ${(o.speed * 3.6).toFixed(0)}km/h`;
+  });
+  console.log(`  ${name.padEnd(11)} early ${row[0]}  |  on time ${row[1]}  |  late ${row[2]}`);
+}

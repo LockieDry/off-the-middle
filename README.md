@@ -1,0 +1,51 @@
+# Off the Middle
+
+A cricket batting game where the mouse is the bat. Open `index.html` in a browser
+(tested in Chrome). Nothing to install. You need a mouse or trackpad.
+
+Play it at https://lockiedry.github.io/off-the-middle/
+
+## High scores
+
+Backyard is 5 overs and 3 wickets; every other level is a full innings of ten
+wickets, which you can declare from the pause menu. Each level has its own
+leaderboard showing each name's best attempt.
+
+Scores live in a Supabase project. The rules, and the checks on what can be saved,
+are in `supabase/scores.sql`; the browser side is `js/scores.js`. To remove a score,
+delete its row from the `scores` table in the Supabase dashboard.
+`.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
+database isn't paused for being idle.
+
+## How batting works
+
+There are no shot buttons. The bat's sweet spot (the ring) follows the mouse,
+and the ball comes off however the bat was moving when they met:
+
+- where the bat is: middle, edge or miss
+- how fast it is moving: power (a still bat is a block)
+- which way it is moving: off side or leg side
+- where the swing started: from the line of the ball it stays down, from below it goes up
+- when it arrives: early drags to leg and up, late slices to off and down
+
+Contact is judged by what you see: if the bat is over the ball on screen while the
+ball is in the hitting zone, it is hit. In the nets at Backyard and Village level
+the pace adjusts to how you are going (`adapt()` in `js/game.js`).
+
+## Where to tune the feel
+
+| What | Where |
+| --- | --- |
+| Pace, bat width, power, timing and near-miss forgiveness per level | `LEVELS` in `js/batting.js` |
+| How each stroke looks: backlift, downswing, follow-through | `js/strokes.js` |
+| How the batter's body turns and steps for each stroke | `drawBatter` in `js/figures.js` |
+| How a contact becomes a shot | `contact()` in `js/batting.js` |
+| Bounce, swing, seam, drag | `js/physics.js` |
+| Bowlers and what they bowl | `js/bowling.js` |
+| Field settings, catching, running | `js/fielding.js` |
+| Camera positions | `VIEWS` in `js/game.js` |
+
+`node test/sim.js` bats thousands of balls with simulated players to check the
+balance (add a level, e.g. `node test/sim.js test`, for one level only).
+`test/drive.js` is a console helper for playing exact shots in the browser.
+`node test/drives.js` shows which mouse swings keep a straight drive on the ground.

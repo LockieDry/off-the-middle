@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Off the Middle</title>
+<meta name="description" content="A cricket batting game where your mouse is the bat. Set the highest score at each level.">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<canvas id="view" aria-label="Cricket ground, seen from behind the batter"></canvas>
+<div id="cut"></div>
+
+<div id="hud">
+  <section id="score" aria-label="Scoreboard">
+    <div id="tiles"></div>
+    <div id="lines"></div>
+    <div id="over"></div>
+  </section>
+  <section id="map">
+    <canvas id="radar" aria-label="Field map"></canvas>
+    <span id="fieldName"></span>
+  </section>
+  <section id="card" aria-live="polite">
+    <canvas id="face" aria-hidden="true"></canvas>
+    <div>
+      <p id="cardShot"></p>
+      <strong id="cardVerdict"></strong>
+      <p id="cardBall"></p>
+      <div id="timing"><i id="needle"></i></div>
+      <div class="ends"><span>Early</span><b id="ms"></b><span>Late</span></div>
+      <p id="cardTip"></p>
+    </div>
+  </section>
+  <div id="call"><div id="callBig"></div><div id="callSmall"></div></div>
+  <div id="hint"></div>
+</div>
+
+<main id="menu" class="screen on">
+  <div class="board">
+    <h1>Off the Middle</h1>
+    <p class="lead">Your mouse is the bat. Watch the ball, get in line, and swing through it.</p>
+    <p class="touch">You need a computer with a mouse or trackpad to play this.</p>
+
+    <div class="cols">
+      <div>
+        <div class="row" role="group" aria-label="Mode">
+          <button data-opt="mode" data-val="score">High score</button>
+          <button data-opt="mode" data-val="nets">Nets</button>
+        </div>
+        <p class="note" id="modeNote"></p>
+        <h2>Level</h2>
+        <div class="row" role="group" aria-label="Level">
+          <button data-opt="level" data-val="backyard">Backyard</button>
+          <button data-opt="level" data-val="village">Village</button>
+          <button data-opt="level" data-val="club">Club</button>
+          <button data-opt="level" data-val="state">First-class</button>
+          <button data-opt="level" data-val="test">Test</button>
+        </div>
+        <p class="note" id="levelNote"></p>
+        <div id="bowlerRow">
+          <h2>Bowler</h2>
+          <div class="row" role="group" aria-label="Bowler">
+            <button data-opt="bowler" data-val="all">Mixed</button>
+            <button data-opt="bowler" data-val="0">Fast</button>
+            <button data-opt="bowler" data-val="1">Swing</button>
+            <button data-opt="bowler" data-val="2">Left-arm</button>
+            <button data-opt="bowler" data-val="3">Off-spin</button>
+            <button data-opt="bowler" data-val="4">Leg-spin</button>
+          </div>
+        </div>
+        <button id="play" class="go">Go out to bat</button>
+        <p class="note" id="best"></p>
+        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><ol></ol><p class="note"></p></section>
+      </div>
+
+      <div>
+        <svg id="compass" viewBox="0 0 320 214" role="img" aria-label="Swing directions: up or down drives it straight along the ground, left goes to the leg side, right goes to the off side, holding still blocks. Start below the ball to hit it in the air">
+          <g fill="none" stroke="#d8b77c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M160 78V34m-8 9 8-9 8 9"/><path d="M160 128v44m-8-9 8 9 8-9"/>
+            <path d="M134 103H90m9-8-9 8 9 8"/><path d="M186 103h44m-9-8 9 8-9 8"/>
+          </g>
+          <circle cx="160" cy="103" r="13" fill="#a3221c"/><path d="M151 93c6 6 6 14 0 20M169 93c-6 6-6 14 0 20" stroke="#f0e9d2" stroke-width="1.4" fill="none" stroke-dasharray="2 2"/>
+          <g fill="#f0e9d2" text-anchor="middle" font-size="14">
+            <text x="160" y="21">Straight drive</text><text x="160" y="195">Straight drive, kept well down</text>
+            <text x="44" y="99">Leg side</text><text x="44" y="117" class="dim">pull, flick</text>
+            <text x="276" y="99">Off side</text><text x="276" y="117" class="dim">cut, cover</text>
+          </g>
+        </svg>
+        <ul class="keys">
+          <li>Keep the ring in line with the ball, then flick through it as the strip on the pitch lights up. Hold still to block.</li>
+          <li>Swing from the line of the ball to keep it on the ground. Drop below the ball and swing up to hit it in the air.</li>
+          <li><kbd>W</kbd> <kbd>S</kbd> front foot, back foot <kbd>A</kbd> <kbd>D</kbd> move across</li>
+          <li><kbd>Space</kbd> run, or hurry the bowler <kbd>V</kbd> helmet view</li>
+          <li><kbd>Esc</kbd> pause <kbd>M</kbd> mute</li>
+        </ul>
+        <h2>Feel</h2>
+        <div class="set"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
+        <div class="set"><span>Running</span><span class="row" role="group" aria-label="Running"><button data-opt="running" data-val="auto">Automatic</button><button data-opt="running" data-val="manual">My call</button></span></div>
+        <div class="set"><span>View</span><span class="row" role="group" aria-label="View"><button data-opt="view" data-val="keeper">Behind</button><button data-opt="view" data-val="helmet">Helmet</button></span></div>
+        <div class="set"><span>Pitch markers</span><span class="row" role="group" aria-label="Pitch markers"><button data-opt="marker" data-val="true">On</button><button data-opt="marker" data-val="false">Off</button></span></div>
+        <div class="set"><label for="sens">Mouse speed</label><input id="sens" type="range" min="0.3" max="2.5" step="0.05"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<div id="pauseBox" class="screen">
+  <div class="board small">
+    <h1>Drinks</h1>
+    <p class="lead">Paused. The bowler will go back to the mark.</p>
+    <button id="resume" class="go">Carry on</button>
+    <button id="declare" class="plain">Declare and save my score</button>
+    <button id="quit" class="plain">Leave the ground</button>
+  </div>
+</div>
+
+<div id="summary" class="screen">
+  <div class="board small">
+    <h1 id="sumTotal"></h1>
+    <p class="lead" id="sumNote"></p>
+    <form id="saveForm" autocomplete="off">
+      <label for="who">Name for the leaderboard</label>
+      <div><input id="who" type="text" maxlength="16" spellcheck="false"><button id="saveBtn" class="go">Save score</button></div>
+    </form>
+    <p class="note" id="saveNote" role="status"></p>
+    <section class="leaders" id="sumBoard"><h2></h2><ol></ol><p class="note"></p></section>
+    <table id="sumTable"><thead><tr><th>Batter</th><th></th><th>Runs</th><th>Balls</th></tr></thead><tbody id="sumCard"></tbody></table>
+    <button id="again" class="go">Bat again</button>
+    <button id="back" class="plain">Change settings</button>
+  </div>
+</div>
+
+<p id="fatal" hidden></p>
+<script src="js/math.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/strokes.js"></script>
+<script src="js/batting.js"></script>
+<script src="js/bowling.js"></script>
+<script src="js/fielding.js"></script>
+<script src="js/renderer.js"></script>
+<script src="js/figures.js"></script>
+<script src="js/input.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/hud.js"></script>
+<script src="js/scores.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

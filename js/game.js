@@ -1,0 +1,1148 @@
+// Ties it together: the over, the innings, the camera and the frame loop.
+(function (root) {
+  const CK = root.CK;
+  const { V, clamp, lerp, smooth, ease, $ } = CK;
+  const P = CK.P;
+
+  const XI = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
+  const VIEWS = {
+    keeper: { pos: [0.25, 1.78, 3.5], pitch: -0.15, fov: 0.84 },
+    helmet: { pos: [0.08, 1.66, 1.35], pitch: -0.27, fov: 1.14 },
+  };
+  const STORE = 'off-the-middle';
+  // What one attempt at the leaderboard is: a short innings in the Backyard,
+  // and everywhere else a full innings of ten wickets.
+  const ATTEMPT = (level) => (level === 'backyard' ? { wkts: 3, balls: 30 } : { wkts: 10, balls: Infinity });
+  const FACE = -Math.PI; // facing the bowler
+
+  class Game {
+    constructor() {
+      const canvas = $('view');
+      this.R = new CK.Renderer(canvas);
+      this.input = new CK.Input(canvas);
+      this.sound = new CK.Sound();
+      this.hud = new CK.Hud();
+      this.cam = new CK.Camera();
+      this.batCam = new CK.Camera(); // fixed, so the bat never moves unless the mouse does
+      this.rnd = CK.rng((Math.random() * 4294967296) >>> 0);
+      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1 };
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
+        // Backyard is newer than some saved settings: start there once.
+        if (saved.v < 2 || !saved.v) Object.assign(saved, { level: 'backyard', marker: true });
+        if (saved.v !== 3) Object.assign(saved, { v: 3, mode: 'score', top: { ...saved.best, backyard: 0 } });
+        Object.assign(this.opts, saved);
+      } catch (e) { /* first visit, or storage is blocked */ }
+      this.phase = 'menu';
+      this.paused = false;
+      this.gt = 0;
+      this.time = 0;
+      this.last = performance.now();
+      this.menuT = 0;
+      this.traces = [];
+      this.shake = 0;
+      this.dust = [];
+      this.trail = [];
+      this.swoosh = [];
+      this.solid = 1;
+      this.batSolid = 1;
+      this.bat = new CK.Bat(CK.LEVELS.backyard);
+      this.bowler = CK.BOWLERS[0];
+      this.setField(false);
+      this.setView();
+      this.bindUi();
+      this.input.onKey = (c) => this.key(c);
+      this.input.onUnlock = () => this.live() && this.pause();
+      this.input.onClick = () => this.live() && !this.input.locked && this.input.lock();
+      document.addEventListener('visibilitychange', () => document.hidden && this.live() && this.pause());
+      requestAnimationFrame(() => this.frame());
+    }
+
+    live() {
+      return this.phase !== 'menu' && this.phase !== 'summary' && !this.paused;
+    }
+    get level() {
+      return CK.LEVELS[this.opts.level] || CK.LEVELS.backyard;
+    }
+
+    // In the nets at the easier levels the bowling meets you where you are: two
+    // misses running and it slows down a notch, four good hits and it speeds up.
+    adapt(good) {
+      if (this.opts.mode !== 'nets' || !this.level.adapts) return;
+      this.form = good ? Math.max(1, this.form + 1) : Math.min(-1, this.form - 1);
+      const step = this.form <= -2 ? -1 : this.form >= 4 ? 1 : 0;
+      if (!step) return;
+      this.form = 0;
+      const was = this.pace;
+      this.pace = clamp(was + step, -3, 3);
+      if (this.pace !== was) this.hud.hint(step < 0 ? 'Bowler slows down a little' : 'Going well: a little quicker');
+    }
+
+    // ---- menus ----------------------------------------------------------------
+    bindUi() {
+      const save = () => {
+        try {
+          localStorage.setItem(STORE, JSON.stringify(this.opts));
+        } catch (e) { /* storage blocked: options just won't persist */ }
+      };
+      this.save = save;
+      const sync = () => {
+        document.querySelectorAll('[data-opt]').forEach((el) => {
+          const on = String(this.opts[el.dataset.opt]) === el.dataset.val;
+          el.classList.toggle('on', on);
+          el.setAttribute('aria-pressed', on);
+        });
+        $('sens').value = this.opts.sens;
+        $('bowlerRow').hidden = this.opts.mode !== 'nets';
+        $('levelNote').textContent = {
+          backyard: 'About 65 km/h, pitched up, a big bat. Start here. In the nets the pace adjusts to how you are hitting it.',
+          village: 'About 85 km/h with a wide bat. The pace adjusts to you in the nets.',
+          club: 'About 105 km/h with some movement.',
+          state: 'About 125 km/h. You need to pick length early.',
+          test: 'Up to 148 km/h, under half a second, a regulation bat.',
+        }[this.opts.level];
+        const b = this.opts.top[this.opts.level];
+        $('best').textContent = b ? `Your best at this level: ${b}` : '';
+        $('modeNote').textContent = {
+          score: this.opts.level === 'backyard' ? '5 overs, 3 wickets. Most runs wins.' : 'Ten wickets, as many overs as you can last.',
+          nets: 'Practice. Nothing counts.',
+        }[this.opts.mode];
+        if (this.boardFor !== this.opts.level) this.loadBoard($('menuBoard'), 5);
+      };
+      document.querySelectorAll('[data-opt]').forEach((el) =>
+        el.addEventListener('click', () => {
+          const v = el.dataset.val;
+          this.opts[el.dataset.opt] = v === 'true' ? true : v === 'false' ? false : v;
+          if (el.dataset.opt === 'level') this.opts.marker = v === 'backyard' || v === 'village';
+          this.applyOpts();
+          save();
+          sync();
+        })
+      );
+      $('sens').addEventListener('input', (e) => {
+        this.opts.sens = +e.target.value;
+        this.applyOpts();
+        save();
+      });
+      $('play').addEventListener('click', () => this.start());
+      $('resume').addEventListener('click', () => this.resume());
+      $('quit').addEventListener('click', () => this.toMenu());
+      $('declare').addEventListener('click', () => {
+        this.inn.declared = true;
+        this.paused = false;
+        this.pending = null;
+        this.endInnings();
+      });
+      // An innings can take a while: don't lose one to a stray click.
+      window.addEventListener('beforeunload', (e) => {
+        if (this.opts.mode === 'score' && this.inn && this.inn.balls && this.phase !== 'menu' && this.phase !== 'summary') e.preventDefault();
+      });
+      $('again').addEventListener('click', () => this.start());
+      $('saveForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.saveScore();
+      });
+      $('back').addEventListener('click', () => this.toMenu());
+      this.sync = sync;
+      this.applyOpts();
+      sync();
+    }
+
+    // ---- leaderboards ---------------------------------------------------------
+    async loadBoard(box, n, mine) {
+      const level = this.opts.level;
+      const small = box === $('menuBoard');
+      if (small) this.boardFor = level;
+      box.querySelector('h2').textContent = `${this.level.name} leaderboard`;
+      const list = box.querySelector('ol');
+      const note = box.querySelector('.note');
+      list.replaceChildren();
+      note.textContent = 'Loading…';
+      try {
+        const rows = await CK.Scores.top(level, n);
+        if (level !== this.opts.level) return;
+        note.textContent = rows.length ? '' : 'No scores yet. Set the first one.';
+        const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
+        list.replaceChildren(...rows.map((r) => {
+          const li = document.createElement('li');
+          li.classList.toggle('me', !!mineIs(r));
+          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', r.runs], ['off', `${r.balls} balls`]]) {
+            const el = document.createElement('span');
+            el.className = cls;
+            el.textContent = text;
+            li.append(el);
+          }
+          return li;
+        }));
+      } catch (e) {
+        if (level !== this.opts.level) return;
+        note.textContent = "Can't reach the leaderboard right now.";
+        if (small) this.boardFor = null; // try again next time
+      }
+    }
+
+    async saveScore() {
+      const name = $('who').value.trim().replace(/\s+/g, ' ');
+      const note = $('saveNote');
+      if (!name) {
+        note.textContent = 'Type a name first.';
+        return $('who').focus();
+      }
+      const n = this.inn;
+      this.opts.name = name;
+      this.save();
+      $('saveBtn').disabled = true;
+      note.textContent = 'Saving…';
+      try {
+        const id = await n.attempt;
+        if (!id) throw Object.assign(new Error('This innings started without a connection, so it can\'t go on the leaderboard.'), { refused: true });
+        const place = await CK.Scores.save(id, name, n);
+        if (n !== this.inn || this.phase !== 'summary') return;
+        $('saveForm').hidden = true;
+        note.textContent = place ? `Saved. ${name} is number ${place} on the ${this.level.name} leaderboard.` : 'Saved.';
+        this.boardFor = null;
+        this.loadBoard($('sumBoard'), 10, name);
+      } catch (e) {
+        if (n !== this.inn || this.phase !== 'summary') return;
+        note.textContent = e.refused ? e.message : "Couldn't reach the leaderboard. Check your connection and try again.";
+        $('saveBtn').disabled = false;
+      }
+    }
+
+    applyOpts() {
+      this.input.sens = +this.opts.sens;
+      this.setView();
+    }
+
+    setView() {
+      const v = VIEWS[this.opts.view] || VIEWS.keeper;
+      this.batCam.pos = v.pos.slice();
+      this.batCam.pitch = v.pitch;
+      // In tall, narrow windows widen the view so both sides of the wicket stay in shot.
+      const aspect = this.aspect || 1.6;
+      this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Math.max(0.5, aspect)));
+      this.batCam.yaw = 0;
+    }
+
+    screen(name) {
+      for (const s of ['menu', 'pauseBox', 'summary']) $(s).classList.toggle('on', s === name);
+      this.hud.show(!name || name === 'pauseBox');
+      document.body.classList.toggle('playing', !name);
+    }
+
+    toMenu() {
+      this.phase = 'menu';
+      this.paused = false;
+      this.input.unlock();
+      this.hud.clearCall();
+      this.hud.hint('');
+      this.screen('menu');
+      this.sync();
+    }
+
+    pause() {
+      if (this.paused) return;
+      // On the leaderboard you can't stop the ball once it has been bowled.
+      if (this.opts.mode === 'score' && (this.phase === 'flight' || this.phase === 'play')) {
+        this.pauseNext = true;
+        return this.hud.hint('Pausing after this ball');
+      }
+      this.pauseNext = false;
+      this.paused = true;
+      this.input.unlock();
+      // A full innings can be declared, to bank the score and stop.
+      $('declare').hidden = this.opts.mode !== 'score' || this.opts.level === 'backyard' || !this.inn.balls;
+      $('quit').textContent = this.opts.mode === 'score' ? 'Leave without saving' : 'Leave the ground';
+      this.screen('pauseBox');
+      this.sync();
+    }
+
+    resume() {
+      this.paused = false;
+      this.screen(null);
+      this.sound.start();
+      this.input.lock();
+      // Never drop the player back in with a ball already on its way.
+      if (this.phase === 'runup' || this.phase === 'flight') this.nextBall(1.4);
+    }
+
+    start() {
+      this.sound.start();
+      this.input.lock();
+      this.screen(null);
+      this.paused = false;
+      this.bat = new CK.Bat(this.level);
+      this.bat.rnd = this.rnd;
+      this.traces = [];
+      this.pace = this.form = 0;
+      this.nets = { balls: 0, runs: 0, outs: 0, swings: 0, middled: 0 };
+      const score = this.opts.mode === 'score';
+      const short = this.opts.level === 'backyard';
+      this.pauseNext = false;
+      this.inn = {
+        runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, limit: ATTEMPT(this.opts.level), declared: false, over: [], recent: [], striker: 0, other: 1, next: 2,
+        bats: (short ? XI.map(() => 'You') : XI).map((name) => ({ name, runs: 0, balls: 0, fours: 0, out: null })),
+        bowls: CK.BOWLERS.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
+        pair: [0, 1], spell: [0, 0], end: 0,
+      };
+      // Tell the leaderboard an attempt has begun. The game never waits for it.
+      if (score) this.inn.attempt = CK.Scores.start(this.opts.level).catch(() => null);
+      this.hud.card(null);
+      this.hud.over([]);
+      this.pickBowler();
+      this.setField(false);
+      this.nextBall(2);
+      this.refresh();
+      const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
+      this.hud.call(this.opts.mode === 'nets' ? 'Nets' : 'Take guard', small, '', 2400);
+    }
+
+    // ---- bowling changes and field ----------------------------------------------
+    pickBowler() {
+      if (this.opts.mode === 'nets') {
+        const all = CK.BOWLERS;
+        this.bowler = this.opts.bowler === 'all' ? all[Math.floor(this.nets.balls / 6) % all.length] : all[+this.opts.bowler];
+        return;
+      }
+      this.bowler = CK.BOWLERS[this.inn.pair[this.inn.end]];
+    }
+
+    changeEnds() {
+      const n = this.inn;
+      const e = n.end;
+      n.spell[e]++;
+      const long = CK.BOWLERS[n.pair[e]].spin ? 7 : 5;
+      if (n.spell[e] >= long || (n.spell[e] >= 2 && this.rnd() < 0.12)) {
+        const overs = n.balls / 6;
+        const free = CK.BOWLERS.map((_, i) => i).filter((i) => !n.pair.includes(i) && (overs > 8 || !CK.BOWLERS[i].spin));
+        if (free.length) n.pair[e] = this.rnd.pick(free);
+        n.spell[e] = 0;
+      }
+      n.end = 1 - e;
+      this.pickBowler();
+      const late = n.recent.slice(-18).reduce((a, b) => a + b, 0);
+      this.setField(late >= 15 && n.recent.length > 11);
+    }
+
+    setField(spread) {
+      this.spread = spread;
+      this.field = CK.setField(this.bowler, this.level, spread);
+      this.men = this.field.men;
+      this.resetMen();
+    }
+    resetMen() {
+      for (const m of this.men) {
+        m.cx = m.x;
+        m.cz = m.z;
+        m.run = 0;
+        m.ph = m.x;
+      }
+    }
+
+    // ---- one ball -------------------------------------------------------------
+    nextBall(wait = 1.25) {
+      this.phase = 'wait';
+      this.wait = wait;
+      this.ball = null;
+      this.path = this.res = this.hit = null;
+      this.broken = null;
+      this.held = null;
+      this.report = null;
+      this.umpire = null;
+      this.trail = [];
+      this.landing = null;
+      this.run = { queue: 0, done: 0, p: 0, active: false };
+      this.bat.reset();
+      this.bat.side = 0;
+      this.bat.footTarget = 0;
+      this.rel = CK.releasePoint(this.bowler);
+      const v = this.bowler.spin ? 3 : 6.6;
+      this.runT = this.bowler.runUp / v;
+      this.bt = -this.runT - wait;
+      this.stepN = -1;
+      this.resetMen();
+    }
+
+    release() {
+      const overs = this.opts.mode === 'nets' ? 10 : this.inn.balls / 6;
+      this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel });
+      this.ball.start = this.gt;
+      this.bat.done = false;
+      this.bat.best = null;
+      this.bat.watch(this.ball, this.gt);
+      this.ideal = CK.idealFoot(this.ball.lenZ);
+      this.bat.idealFoot = this.ideal;
+      this.cross = null;
+      this.passed = false;
+      this.phase = 'flight';
+      this.hud.hint('');
+      this.seam = V.norm([1, this.bowler.spin ? 0.6 : 0.12, this.bowler.spin ? 0.5 : (this.ball.curve || 0) * -0.8]);
+      this.seamSpin = this.bowler.spin ? 14 : 3;
+      const land = CK.cloneBall(this.ball);
+      for (let t = 0; t < 2 && !land.pitched; t += 0.004) CK.stepDelivery(land, 0.004);
+      this.landing = land.pitched;
+    }
+
+    // One millisecond of play. `real` is the wall-clock time it corresponds to,
+    // so the mouse is read at the right instant rather than once per frame.
+    step(dt, real) {
+      this.gt += dt;
+      const bat = this.bat;
+      const k = this.input.keys;
+      const dir = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+      if (this.phase !== 'play') bat.side = clamp(bat.side + dir * 1.5 * dt, -0.35, 0.6);
+      const want = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
+      if (want) bat.footTarget = want;
+      else if (this.opts.feet === 'auto') bat.footTarget = this.phase === 'flight' && this.gt - this.ball.start > 0.1 ? this.ideal : this.phase === 'flight' || this.phase === 'play' ? bat.footTarget : 0;
+      else if (this.phase !== 'play') bat.footTarget = 0;
+
+      const [nx, ny] = this.input.at(real);
+      bat.eye = this.batCam.pos;
+      const [wx, wy] = this.batCam.toPlane(nx, ny, this.aspect, bat.planeZ);
+      bat.step(dt, wx, wy, this.gt);
+
+      if (this.phase === 'wait' || this.phase === 'runup') {
+        // Pick the bat up as the bowler gathers.
+        bat.ready = smooth(-0.5, -0.05, this.bt);
+        this.bt += dt;
+        if (this.phase === 'wait' && this.bt >= -this.runT) this.phase = 'runup';
+        if (this.bt >= 0) this.release();
+        return;
+      }
+      if (this.bt !== undefined) this.bt += dt;
+      if (this.phase === 'flight') this.flight(dt);
+      else if (this.loose) this.looseBall(dt);
+      if (this.report && this.gt >= this.report.at) this.makeCard();
+    }
+
+    flight(dt) {
+      const b = this.ball;
+      const bat = this.bat;
+      const ev = CK.stepDelivery(b, dt);
+      if (ev === 'pitch') {
+        this.sound.bounce(clamp(b.kph / 140, 0.3, 1));
+        this.dust.push({ p: b.p.slice(), t: this.time });
+        this.mark = { p: b.p.slice(), t: this.time };
+      }
+      if (!this.cross && b.p[2] >= bat.planeZ) {
+        this.cross = { t: this.gt, x: b.p[0], y: b.p[1] };
+        const [u, v] = bat.offset(b.p[0], b.p[1]);
+        this.cross.u = u;
+        this.cross.v = v;
+        this.report = { at: this.gt + 0.24 };
+      }
+      const hit = bat.track(b, this.gt);
+      if (hit) return this.onHit(hit);
+
+      if (bat.done && !this.passed && b.p[2] > bat.planeZ + 0.12 && b.p[2] < 1.1) {
+        const part = CK.hitsBody(bat, b.p);
+        if (part) return this.onBody(part);
+      }
+      if (bat.touch) return; // on the bat, about to come off it
+      if (!this.passed && b.p[2] >= P.STUMPS_Z) {
+        this.passed = true;
+        if (CK.hitsStumps(b.p[0], b.p[1])) {
+          this.breakStumps(b.p[0], 1);
+          b.v = [b.v[0] + (this.rnd() - 0.5) * 3, 2, b.v[2] * 0.45];
+          this.loose = b;
+          return this.wicket('b', 'Bowled', bat.trace.length && this.swung() ? 'Through the gate' : 'Left alone, and it hit');
+        }
+      }
+      const kp = this.men.find((m) => m.keeper);
+      if (b.p[2] >= kp.z - 0.35) {
+        this.sound.gloves();
+        this.held = { man: kp, p: b.p.slice() };
+        const t = this.tally();
+        if (this.swung()) {
+          this.sound.gasp();
+          this.finish(0, 'Beaten', t);
+        } else this.finish(0, 'Left alone', '');
+      }
+    }
+
+    swung() {
+      return this.bat.energy > 1.6 || (this.bat.best && this.bat.best.energy > 1.6);
+    }
+
+    tally() {
+      const c = this.cross;
+      if (!c) return '';
+      const cm = Math.round((Math.abs(c.u) - this.bat.hw) * 100);
+      return cm > 0 ? `Past the ${c.u > 0 ? 'outside' : 'inside'} edge by ${cm} cm` : 'Over the top of the bat';
+    }
+
+    onHit(hit) {
+      const b = this.ball;
+      this.hit = hit;
+      this.path = CK.simulateHit(hit.p, hit.out);
+      this.res = CK.resolveShot(this.path, this.field, this.level, this.rnd);
+      this.phase = 'play';
+      this.tp = 0;
+      this.trail = [];
+      b.p = hit.p.slice();
+      this.sound.bat(hit.kind, hit.middle, clamp(hit.batSpeed / 28, 0, 1));
+      this.shake = clamp(hit.speed / 38, 0.05, 1) * (hit.middle > 0.6 ? 1 : 0.55);
+      this.nets.swings += hit.commit > 0.4 ? 1 : 0;
+      this.nets.middled += hit.commit > 0.4 && hit.middle > 0.72 ? 1 : 0;
+      if (!this.report) this.report = { at: this.gt + 0.24 };
+      if (!this.cross) this.cross = { t: this.gt, x: hit.p[0], y: hit.p[1], u: hit.u, v: hit.v };
+      if (this.opts.running === 'auto' && this.res.type === 'fielded') this.run.queue = CK.safeRuns(this.res.back);
+      const tr = { pts: [], runs: 0 };
+      const end = Math.min(this.res.t, this.path.T);
+      for (let t = 0; t <= end; t += 0.12) {
+        const p = CK.pathAt(this.path, t);
+        tr.pts.push([p[0], p[2]]);
+      }
+      const e = this.res.p;
+      if (e) tr.pts.push([e[0], e[2]]);
+      this.trace = tr;
+      this.traces.push(tr);
+      if (this.traces.length > 24) this.traces.shift();
+      if (this.res.type === 'fielded' && this.opts.running === 'manual' && this.res.back > 2.6) this.hud.hint('Space to run');
+    }
+
+    onBody(part) {
+      const b = this.ball;
+      const shot = this.swung();
+      this.sound.pad();
+      const verdict = part === 'pad' ? CK.lbw(b, shot) : null;
+      b.v = [(this.rnd() - 0.3) * 3, 1 + this.rnd(), -1.5 - this.rnd() * 2];
+      this.loose = b;
+      if (verdict && verdict.out) return this.wicket('lbw', 'LBW', 'Hitting the stumps');
+      if (verdict) this.sound.gasp();
+      this.finish(0, verdict ? 'Not out' : 'On the body', verdict ? `Struck on the pad, ${verdict.why}` : 'Get in line or get out of the way');
+    }
+
+    looseBall(dt) {
+      const b = this.loose;
+      CK.flightStep(b, dt);
+      if (b.p[1] < P.BALL_R) {
+        b.p[1] = P.BALL_R;
+        b.v[1] = Math.abs(b.v[1]) * 0.35;
+        b.v[0] *= 0.7;
+        b.v[2] *= 0.7;
+      }
+    }
+
+    breakStumps(x, dir) {
+      this.broken = { x, dir, t0: this.gt, t: 0 };
+      this.sound.stumps();
+    }
+
+    // Ball in the field, updated once a frame.
+    play(dt) {
+      this.tp += dt;
+      const { res, tp, run } = this;
+      this.ball.p = tp < res.t || res.type === 'four' || res.type === 'six' ? CK.pathAt(this.path, tp) : this.ball.p;
+
+      if (tp > 0.3 && !run.active && run.queue > run.done && res.type === 'fielded') {
+        run.active = true;
+        run.p = 0;
+      }
+      if (run.active) {
+        run.p += dt / (run.done ? CK.RUN_NEXT : CK.RUN_FIRST);
+        if (run.p >= 1) {
+          run.done++;
+          run.active = false;
+          run.p = 0;
+        }
+      }
+
+      if (tp >= res.t) {
+        if (res.type === 'caught') {
+          this.held = { man: res.man, p: res.p };
+          this.sound.gloves();
+          const who = res.man.name;
+          return this.wicket(who === 'bowler' ? 'c & b' : 'c', 'Caught', who === 'bowler' ? 'Straight back to the bowler' : who === 'keeper' ? 'Edged and taken behind' : `By ${who}`);
+        }
+        if (res.type === 'playedon') {
+          this.breakStumps(this.ball.p[0], 1);
+          this.loose = this.ball;
+          this.ball.v = [1, 1, 5];
+          return this.wicket('b', 'Played on', 'Off the edge and into the stumps');
+        }
+        if (res.type === 'four' || res.type === 'six') {
+          const six = res.type === 'six';
+          this.umpire = six ? 'six' : 'four';
+          return this.finish(six ? 6 : 4, six ? 'Six' : 'Four', this.shotLine());
+        }
+        if (res.type === 'dead') return this.finish(run.done, 'No run', '');
+        if (!this.held && tp < res.t + res.pickup) {
+          this.held = { man: res.man, p: res.p };
+          if (res.dropped) {
+            this.sound.gasp();
+            this.hud.call('Dropped', `${res.man.name} puts it down`, '', 1500);
+          }
+        }
+        // Throw to whichever end is closer.
+        const end = [0.2, 0.8, res.toBowler ? P.STUMPS_FAR + 0.2 : P.STUMPS_Z - 0.2];
+        const t0 = res.t + res.pickup;
+        if (tp >= t0) {
+          const f = clamp((tp - t0) / Math.max(0.1, res.back - 0.2 - t0), 0, 1);
+          this.held = f < 1 ? null : { p: end };
+          const from = V.add(res.man ? [res.p[0], 0, res.p[2]] : res.p, [0, 1.5, 0]);
+          this.ball.p = V.add(V.lerp(from, end, f), [0, Math.sin(f * Math.PI) * V.len(V.sub(end, from)) * 0.05, 0]);
+        }
+        if (tp >= res.back) {
+          if (run.active && run.p < 0.95) {
+            this.breakStumps(0, 1);
+            this.broken.far = res.toBowler;
+            return this.wicket('run out', 'Run out', `The throw from ${res.man.name} beat you home`, run.done);
+          }
+          if (!run.active) return this.endRuns();
+        } else if (!run.active && run.queue <= run.done && (this.opts.running === 'auto' || res.back < CK.RUN_FIRST) && tp > res.t + 0.35 && tp > 0.9) return this.endRuns();
+      }
+    }
+
+    endRuns() {
+      const n = this.run.done;
+      const h = this.hit;
+      const soft = h.commit < 0.35;
+      const big = n ? `${n} run${n > 1 ? 's' : ''}` : soft ? 'Defended' : h.kind === 'edge' ? 'Edged' : 'No run';
+      this.finish(n, big, n || !soft ? this.shotLine() : '');
+    }
+
+    shotLine() {
+      const e = this.res.p;
+      const h = this.hit;
+      if (h.kind === 'edge' || h.kind === 'thick') return `Off the ${this.edgeName(h)}, ${CK.regionName(e[0], e[2])}`;
+      return `${h.kind === 'middle' ? 'Out of the middle, ' : ''}${CK.regionName(e[0], e[2])}`.replace(/^./, (c) => c.toUpperCase());
+    }
+
+    edgeName(h) {
+      if (Math.abs(h.theta) > 0.8) return h.edgeSide > 0 ? 'top edge' : 'bottom edge';
+      return h.edgeSide > 0 ? 'outside edge' : 'inside edge';
+    }
+
+    wicket(how, big, small, runs = 0) {
+      this.umpire = 'out';
+      if (this.trace) this.trace.out = true;
+      this.sound.cheer(this.opts.mode === 'nets' ? 0.15 : 0.7);
+      this.celebrate = this.gt;
+      this.finish(runs, big, small, how);
+    }
+
+    finish(runs, big, small, how) {
+      this.phase = 'dead';
+      this.hud.hint('');
+      if (this.hit || this.swung()) this.adapt(this.hit && !/edge|glove/.test(this.hit.kind));
+      const four = runs === 4 && !this.run.done;
+      const six = runs === 6;
+      if (this.trace) this.trace.runs = runs;
+      this.trace = null;
+      if (four || six) this.sound.cheer(six ? 1 : 0.6);
+      if (four || six) this.cheerT = this.time;
+      this.hud.call(big, small, how ? 'out' : four || six ? 'big' : '', how ? 2600 : four || six ? 2200 : 1500);
+
+      if (this.opts.mode === 'nets') {
+        const n = this.nets;
+        n.balls++;
+        n.runs += runs;
+        n.outs += how ? 1 : 0;
+        if (!this.hit && this.swung()) n.swings++;
+        if (n.balls % 6 === 0) this.pending = () => { this.pickBowler(); this.setField(false); };
+      } else this.scoreBall(runs, how, four, six);
+      this.refresh();
+      this.deadT = how ? 2.5 : four || six ? 2.1 : this.hit ? 1.0 : 1.25;
+    }
+
+    scoreBall(runs, how, four, six) {
+      const n = this.inn;
+      const bat = n.bats[n.striker];
+      const bw = n.bowls.find((x) => x.b === this.bowler);
+      n.balls++;
+      n.runs += runs;
+      bat.runs += runs;
+      bat.balls++;
+      bat.fours += four ? 1 : 0;
+      n.fours += four ? 1 : 0;
+      n.sixes += six ? 1 : 0;
+      // In the short game it is just you, always on strike.
+      const solo = n.limit.balls < Infinity;
+      bw.runs += runs;
+      bw.balls++;
+      n.recent.push(runs);
+      n.over.push(how ? 'W' : runs ? String(runs) : '•');
+      if (how) {
+        n.wkts++;
+        const fielder = this.res && this.res.man && how === 'c' ? this.res.man.name : '';
+        bat.out = how === 'run out' ? 'run out' : how === 'c' ? `c ${fielder} b ${this.bowler.name}` : `${how} ${how === 'lbw' ? 'b ' : ''}${this.bowler.name}`;
+        if (how !== 'run out') bw.wkts++;
+        if (n.wkts >= n.limit.wkts) {
+          this.pending = () => this.endInnings();
+          this.hud.over(n.over);
+          return;
+        }
+        n.striker = n.next++;
+      } else if (runs % 2 && !solo) [n.striker, n.other] = [n.other, n.striker];
+      const mile = [50, 100, 150, 200].find((m) => bat.runs >= m && bat.runs - runs < m);
+      if (mile && !how) {
+        this.hud.call(mile === 50 ? 'Fifty' : String(mile), `${bat.name}, off ${bat.balls} balls`, 'big', 2600);
+        this.sound.cheer(1);
+      }
+      this.hud.over(n.over);
+      if (n.balls >= n.limit.balls) this.pending = () => this.endInnings();
+      else if (n.balls % 6 === 0)
+        this.pending = () => {
+          if (!solo) [n.striker, n.other] = [n.other, n.striker];
+          n.over = [];
+          this.changeEnds();
+          this.hud.over([]);
+          this.refresh();
+        };
+    }
+
+    endInnings() {
+      const n = this.inn;
+      const short = n.limit.balls < Infinity;
+      const kept = this.opts.top;
+      const best = kept[this.opts.level] || 0;
+      const record = n.runs > best;
+      if (record) kept[this.opts.level] = n.runs;
+      this.save();
+      this.phase = 'summary';
+      this.input.unlock();
+      this.hud.hint('');
+      const mine = record && best ? ' Your best yet.' : best ? ` Your best is ${best}.` : '';
+      $('sumTotal').textContent = short ? `${n.runs} run${n.runs === 1 ? '' : 's'}` : n.declared ? `${n.runs} for ${n.wkts} declared` : `${n.runs} all out`;
+      $('sumNote').textContent = `${short ? `Off ${n.balls} ball${n.balls === 1 ? '' : 's'}` : `${Math.floor(n.balls / 6)}.${n.balls % 6} overs`} at ${this.level.name} level, with ${n.fours} four${n.fours === 1 ? '' : 's'} and ${n.sixes} six${n.sixes === 1 ? '' : 'es'}.${mine}`;
+      $('sumTable').hidden = short;
+      $('sumCard').innerHTML = short ? '' : n.bats.map((b, i) => (b.balls || b.out || i === n.other || i === n.striker ? `<tr><td>${b.name}</td><td>${b.out || 'not out'}</td><td>${b.runs}</td><td>${b.balls}</td></tr>` : '')).join('');
+      $('saveForm').hidden = false;
+      $('saveNote').textContent = '';
+      $('saveBtn').disabled = false;
+      $('who').value = this.opts.name;
+      this.screen('summary');
+      this.loadBoard($('sumBoard'), 10, this.opts.name);
+      $('who').focus();
+    }
+
+    refresh() {
+      if (this.opts.mode === 'nets') {
+        const n = this.nets;
+        const pct = n.swings ? Math.round((100 * n.middled) / n.swings) + '%' : '–';
+        this.hud.board([['Balls', n.balls], ['Runs', n.runs], ['Middled', pct], ['Out', n.outs]], [[this.bowler.name, this.bowler.style, true]]);
+        return;
+      }
+      const n = this.inn;
+      const a = n.bats[n.striker];
+      const o = n.bats[n.other];
+      const w = n.bowls.find((x) => x.b === this.bowler);
+      if (n.limit.balls < Infinity) {
+        const top = this.opts.top[this.opts.level];
+        this.hud.board(
+          [['Runs', n.runs], ['Wickets left', n.limit.wkts - n.wkts], ['Balls left', n.limit.balls - n.balls]],
+          [['Your best', top || '–', true], [this.bowler.name, this.bowler.style]]
+        );
+        return;
+      }
+      this.hud.board(
+        [['Total', n.runs], ['Wickets', n.wkts], ['Overs', `${Math.floor(n.balls / 6)}.${n.balls % 6}`]],
+        [[a.name, `${a.runs} (${a.balls})`, true], [o.name, `${o.runs} (${o.balls})`], [`${w.b.name}, ${w.b.style.toLowerCase()}`, `${w.wkts} for ${w.runs}`]]
+      );
+    }
+
+    // What just happened between bat and ball, in terms you can act on.
+    makeCard() {
+      this.report = null;
+      const b = this.ball;
+      const c = this.cross;
+      const h = this.hit;
+      const bat = this.bat;
+      const t = bat.timing(c.t, c.x, c.y);
+      const line = b.pitched ? CK.lineName(c.x) : 'full toss';
+      const card = {
+        ball: `${b.kph} km/h ${b.label}, ${CK.lengthName(b.lenZ)}, ${line}`,
+        hw: bat.hw,
+        u: h ? h.u : c.u,
+        v: h ? h.v : c.v,
+        hit: !!h,
+        ms: t.swung ? t.ms : undefined,
+      };
+      if (h) {
+        card.verdict = h.kind === 'glove' ? 'Off the glove' : h.kind === 'edge' ? `Thin ${this.edgeName(h)}` : h.kind === 'thick' ? `Thick ${this.edgeName(h)}` : h.commit < 0.35 ? 'Solid in defence' : h.middle > 0.72 ? 'Out of the middle' : h.v > 0.09 ? 'Off the toe' : h.v < -0.16 ? 'High on the bat' : 'Good contact';
+        card.shot = CK.shotName(h);
+      } else card.verdict = t.swung ? 'Missed' : 'No contact';
+      if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? 'Start the swing sooner' : 'Let it come to you';
+      else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
+      else if (h && this.opts.feet === 'manual' && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
+      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5) card.tip = 'You got under it, so it went up';
+      this.hud.card(card);
+    }
+
+    key(code) {
+      if (code === 'Escape' || code === 'KeyP') {
+        if (this.live()) this.pause();
+        else if (this.paused && code === 'KeyP') this.resume();
+        return;
+      }
+      if (code === 'KeyM') return this.sound.setMuted(!this.sound.muted);
+      if (!this.live()) return;
+      if (code === 'KeyV') {
+        this.opts.view = this.opts.view === 'keeper' ? 'helmet' : 'keeper';
+        this.applyOpts();
+        this.save();
+      }
+      if (code === 'Space') {
+        if (this.phase === 'wait') this.bt = Math.max(this.bt, -this.runT - 0.1);
+        else if (this.phase === 'play' && this.res.type === 'fielded' && this.tp < this.res.back) {
+          this.run.queue = Math.max(this.run.queue, this.run.done + (this.run.active ? 1 : 0)) + 1;
+          this.hud.hint('');
+        }
+      }
+    }
+
+    // ---- frame ------------------------------------------------------------------
+    frame() {
+      requestAnimationFrame(() => this.frame());
+      this.advance(performance.now());
+    }
+
+    advance(now) {
+      const gap = now - this.last;
+      const dt = clamp(gap / 1000, 0, 0.05);
+      this.time += dt;
+      const aspect = this.R.canvas.clientWidth / Math.max(1, this.R.canvas.clientHeight);
+      if (aspect !== this.aspect) {
+        this.aspect = aspect;
+        this.setView();
+      }
+      if (this.live()) {
+        const n = Math.max(1, Math.round(dt * 1000));
+        for (let i = 1; i <= n; i++) this.step(dt / n, now - dt * 1000 * (1 - i / n));
+        if (this.phase === 'play') this.play(dt);
+        if (this.phase === 'dead') {
+          this.deadT -= dt;
+          if (this.deadT <= 0 && !this.cutting) {
+            this.cutting = true;
+            this.hud.cut(() => {
+              this.cutting = false;
+              if (this.phase !== 'dead') return;
+              this.loose = null;
+              const p = this.pending;
+              this.pending = null;
+              if (p) p();
+              if (this.phase === 'summary') return;
+              this.nextBall();
+              this.refresh();
+              this.snap = true;
+              if (this.pauseNext) this.pause();
+            });
+          }
+        }
+      }
+      this.last = now;
+      this.draw(dt);
+    }
+
+    // ---- drawing ------------------------------------------------------------------
+    moveCamera(dt) {
+      const c = this.cam;
+      if (this.phase === 'menu' || this.phase === 'summary') {
+        this.menuT += dt;
+        const a = 0.55 + Math.sin(this.menuT * 0.05) * 0.5;
+        c.pos = [Math.sin(a) * 25, 5.2, P.BOUND.z + Math.cos(a) * 29];
+        const to = [-c.pos[0], 0, P.BOUND.z - 5 - c.pos[2]];
+        c.yaw = Math.atan2(to[0], -to[2]) - 0.2;
+        c.pitch = -0.085;
+        c.fov = 0.72;
+        return;
+      }
+      const base = this.batCam;
+      let pos = base.pos.slice();
+      let yaw = 0;
+      let pitch = base.pitch;
+      let fov = base.fov;
+      let tau = 0.1;
+      if ((this.phase === 'play' && this.tp > 0.2) || (this.phase === 'dead' && this.hit)) {
+        const p = this.ball.p;
+        const far = Math.hypot(p[0], p[2]);
+        const up = smooth(8, 45, far);
+        pos = [base.pos[0], lerp(base.pos[1], 4.6, up), lerp(base.pos[2], 3.5, up)];
+        const d = V.sub(p, pos);
+        const flat = Math.hypot(d[0], d[2]);
+        yaw = Math.atan2(d[0], -d[2]);
+        pitch = Math.atan2(d[1] * 0.8 - 0.25, flat);
+        if (far < 5) {
+          yaw *= 0.3;
+          pitch = lerp(base.pitch, pitch, 0.35);
+        }
+        fov = clamp(2 * Math.atan(9 / Math.max(6, flat)), 0.24, base.fov);
+        tau = this.phase === 'play' ? lerp(0.32, 0.15, smooth(0.2, 0.6, this.tp)) : 0.16;
+      }
+      if (this.snap) {
+        tau = 1e-6;
+        this.snap = false;
+      }
+      const k = ease(dt, tau);
+      c.pos = V.lerp(c.pos, pos, k);
+      c.yaw += CK.clampAngle(yaw - c.yaw) * k;
+      c.pitch += (pitch - c.pitch) * k;
+      c.fov += (fov - c.fov) * ease(dt, tau * 2);
+    }
+
+    draw(dt) {
+      const R = this.R;
+      this.moveCamera(dt);
+      const cam = this.cam;
+      this.shake *= Math.exp(-dt / 0.06);
+      const sh = this.shake * 0.006;
+      cam.pitch += sh * Math.sin(this.time * 170);
+      cam.yaw += sh * Math.cos(this.time * 143);
+
+      CK.drawSurrounds(R);
+      if (this.broken) this.broken.t = this.gt - this.broken.t0;
+      CK.drawStumps(R, P.STUMPS_Z, this.broken && !this.broken.far ? this.broken : null);
+      CK.drawStumps(R, P.STUMPS_FAR, this.broken && this.broken.far ? this.broken : null);
+      R.cheer += (clamp(1 - (this.time - (this.cheerT ?? -99)) / 2.6, 0, 1) - R.cheer) * ease(dt, 0.15);
+      R.wear = this.opts.mode === 'nets' || !this.inn ? 0.35 : clamp(this.inn.balls / 360, 0, 1);
+
+      const playing = this.phase !== 'menu' && this.phase !== 'summary';
+      this.drawField(dt, playing);
+
+      const bat = this.bat;
+      if (playing) {
+        // In the helmet the bat is right in front of you, so its arc is shallower.
+        const inHelmet = this.opts.view === 'helmet';
+        const pose = CK.batPose(bat, this.batCam.pos, inHelmet ? 0.5 : 1);
+        const running = this.run && (this.run.active || this.run.done);
+        if (!running) {
+          // See-through only while the ball is on its way, so nothing hides it. The
+          // bat fades at the top of the backlift and is solid by the time it arrives.
+          const live = (this.phase === 'flight' && !bat.follow) || (this.phase === 'runup' && this.bt > -0.6);
+          this.solid += ((live ? 0.4 : 1) - this.solid) * ease(dt, 0.09);
+          // The bat sits right on the line of the ball, so you look through it until
+          // they meet. From inside the helmet it is even more in the way.
+          const up = bat.follow ? 0 : smooth(0.45, 0.9, bat.stroke.lift);
+          const seeThrough = live && !bat.touch ? lerp(0.5, 0.64, up) : 0;
+          const most = inHelmet ? Math.max(seeThrough, 0.86 * up) : seeThrough;
+          this.batSolid += (1 - most - this.batSolid) * ease(dt, bat.touch ? 0.01 : 0.03);
+          const batAlpha = this.batSolid > 0.97 ? 1 : this.batSolid;
+          CK.drawBat(R, bat, pose, batAlpha);
+          const inside = inHelmet && this.phase !== 'dead' && !(this.phase === 'play' && this.tp > 0.25);
+          CK.drawBatter(R, bat, pose, { alpha: inHelmet ? 0.24 : this.solid > 0.97 ? 1 : this.solid, handsOnly: inside, batAlpha });
+          this.arc(pose);
+          if (!bat.follow && (this.phase === 'flight' || this.phase === 'runup')) this.sight(0.55 + 0.45 * smooth(0.25, 0.7, bat.stroke.lift));
+        }
+      }
+
+      if (playing && this.opts.marker) this.zone(dt);
+      if (playing) this.drawTheBall(dt);
+
+      this.dust = this.dust.filter((d) => this.time - d.t < 0.4);
+      for (const d of this.dust) {
+        const a = (this.time - d.t) / 0.4;
+        for (let i = 0; i < 6; i++) {
+          const an = i * 1.05;
+          R.ball([d.p[0] + Math.cos(an) * a * 0.16, 0.02 + a * 0.09 * (1 + (i % 3)) * (1 - a * 0.6), d.p[2] + Math.sin(an) * a * 0.14], 0.012 * (1 - a), [0.78, 0.67, 0.47], { list: 'plain' });
+        }
+      }
+      R.render(cam, this.time);
+      if (playing) {
+        this.hud.radar({
+          men: this.men, traces: this.traces, ballP: this.phase === 'play' ? this.ball.p : null,
+          runnersZ: this.runners(), fieldLabel: this.field.label + ' field',
+        });
+      }
+    }
+
+    // Where on the pitch a swing connects. It lights up as the ball comes over it:
+    // a cue for when to swing. Where to swing is still up to you.
+    zone(dt) {
+      const live = this.phase === 'flight' && !this.bat.done;
+      const { front, back } = this.level;
+      const z = this.bat.planeZ;
+      const inside = live && this.ball.p[2] > z - front && this.ball.p[2] < z + back;
+      const a = inside ? 0.42 : live || this.phase === 'runup' ? 0.13 : 0;
+      this.glow = (this.glow || 0) + (a - (this.glow || 0)) * ease(dt, inside ? 0.015 : 0.12);
+      if (this.glow < 0.01) return;
+      const c = [1, 0.9, 0.55, this.glow];
+      const [x0, x1, near, far] = [-0.75, 1.05, Math.min(1, z + back), z - front];
+      this.R.sheet([x0, 0.012, near], [x1, 0.012, near], [x1, 0.012, far], [x0, 0.012, far], c, c);
+    }
+
+    // The middle of the bat, always under the mouse. It stays clear when the bat fades.
+    sight(a) {
+      if (a < 0.02) return;
+      const { x, y, planeZ } = this.bat;
+      const c = [1, 0.95, 0.8, 0.8 * a];
+      // Same spot on screen, but nearer the eye, so the bat never covers it.
+      const eye = this.batCam.pos;
+      const at = (i, r) => {
+        const p = [x + Math.cos((i * Math.PI) / 12) * r, y + Math.sin((i * Math.PI) / 12) * r, planeZ];
+        return V.lerp(eye, p, 0.55);
+      };
+      for (let i = 0; i < 24; i++) this.R.sheet(at(i, 0.05), at(i, 0.062), at(i + 1, 0.062), at(i + 1, 0.05), c, c);
+    }
+
+    // A faint blur behind the blade when it is moving fast, so the arc reads.
+    arc(pose) {
+      const blade = (d) => V.mad(pose.S, pose.L, d);
+      const last = this.swoosh[this.swoosh.length - 1];
+      const toe = blade(this.bat.toe);
+      const speed = last ? V.len(V.sub(toe, last.toe)) / Math.max(1e-3, this.time - last.t) : 0;
+      this.swoosh.push({ t: this.time, toe, top: blade(-0.3), v: speed });
+      this.swoosh = this.swoosh.filter((s) => this.time - s.t < 0.075);
+      for (let i = 1; i < this.swoosh.length; i++) {
+        const a = this.swoosh[i - 1];
+        const b = this.swoosh[i];
+        const c = (q) => [0.98, 0.93, 0.78, 0.2 * smooth(5, 14, b.v) * (1 - (this.time - q.t) / 0.075)];
+        this.R.sheet(a.top, a.toe, b.toe, b.top, c(a), c(b));
+      }
+    }
+
+    runners() {
+      const r = this.run;
+      if (!r) return [[0, -0.6], [-1.4, -17.6]];
+      const f = r.done % 2 ? 1 - r.p : r.p;
+      return [[0.9 * Math.min(1, r.p * 4 + (r.done ? 1 : 0)), -0.6 - 17 * f], [-1.4, -17.6 + 17 * f]];
+    }
+
+    drawTheBall(dt) {
+      const R = this.R;
+      const cam = this.cam;
+      let p = null;
+      if (this.phase === 'wait' || this.phase === 'runup') p = this.handP;
+      else if (this.held) p = this.held.man && this.held.man.hand ? this.held.man.hand : this.held.p;
+      else if (this.ball) p = this.phase === 'flight' && this.bat.touch ? this.bat.touch.p : this.ball.p;
+      if (!p) return;
+      const live = this.phase === 'flight' || this.phase === 'play';
+      if (live) {
+        this.seamA = (this.seamA || 0) + this.seamSpin * dt;
+        this.trail.push({ p: p.slice(), t: this.time });
+      }
+      this.trail = this.trail.filter((q) => this.time - q.t < (this.phase === 'play' ? 0.3 : 0.085));
+      const d = V.len(V.sub(p, cam.pos));
+      // Keep the ball at least a few pixels wide so it can be picked up from the hand.
+      const px = (2 * Math.tan(cam.fov / 2)) / Math.max(400, R.canvas.clientHeight);
+      const minR = d * px * (this.phase === 'play' ? 2.8 : 3.4);
+      if (this.trail.length > 1 && live)
+        R.ribbon(this.trail.map((q) => {
+          const k = clamp(1 - (this.time - q.t) / (this.phase === 'play' ? 0.3 : 0.085), 0, 1);
+          return { p: q.p, w: Math.max(P.BALL_R, minR) * 0.8 * k, c: this.phase === 'play' ? [1, 0.93, 0.8, 0.4 * k] : [0.62, 0.1, 0.08, 0.28 * k] };
+        }), cam);
+      const s = this.seam || [1, 0.1, 0];
+      const wob = Math.sin((this.seamA || 0) * 2) * 0.12;
+      CK.drawBall(R, p, V.norm([s[0], s[1] + wob, s[2] + wob]), minR);
+      if (this.phase === 'flight' && this.opts.marker && this.landing && !this.ball.pitched) {
+        const [x, z] = this.landing;
+        R.ring([x, 0.02, z], 0.11, 0.17, [1, 0.96, 0.8, 0.6]);
+      }
+    }
+
+    drawField(dt, playing) {
+      const R = this.R;
+      const target = this.ball && playing ? this.ball.p : [0, 1, -1];
+      const inPlay = this.phase === 'play';
+      const party = this.umpire === 'out' && this.phase === 'dead' && this.gt - this.celebrate > 0.15;
+      for (const m of this.men) {
+        if (m.bowler) continue;
+        let run = 0;
+        const chosen = this.res && this.res.man === m;
+        if (inPlay && chosen) {
+          const r = this.res;
+          const T = Math.max(0.05, r.t - m.react);
+          const f = clamp((this.tp - m.react) / T, 0, 1);
+          const dx = r.p[0] - m.x;
+          const dz = r.p[2] - m.z;
+          const l = Math.hypot(dx, dz) || 1;
+          const go = Math.max(0, l - 0.45);
+          const nx = m.x + (dx / l) * go * f;
+          const nz = m.z + (dz / l) * go * f;
+          run = clamp(Math.hypot(nx - m.cx, nz - m.cz) / Math.max(dt, 1e-3) / 6, 0, 1);
+          m.cx = nx;
+          m.cz = nz;
+        } else if (inPlay && this.tp > 0.45 && this.res.type !== 'caught') {
+          // Everyone else drifts towards the ball to back up.
+          const dx = target[0] - m.cx;
+          const dz = target[2] - m.cz;
+          const l = Math.hypot(dx, dz) || 1;
+          if (l > 9 && l < 48 && !m.keeper) {
+            run = 0.45;
+            m.cx += (dx / l) * 2.6 * dt;
+            m.cz += (dz / l) * 2.6 * dt;
+          }
+        }
+        m.ph += run * dt * 11;
+        const face = Math.atan2(target[0] - m.cx, target[2] - m.cz);
+        let hands = null;
+        let crouch = (playing && !inPlay && this.phase !== 'dead' ? (m.keeper ? 0.95 : 0.62) : 0.18) * (1 - run);
+        const near = chosen && inPlay && this.tp > this.res.t - 0.28 && this.tp < this.res.t + this.res.pickup;
+        const holding = this.held && this.held.man === m;
+        m.hand = null;
+        if (near || (holding && !party)) {
+          const at = this.held && holding ? this.held.p : this.res ? this.res.p : target;
+          const d = Math.hypot(at[0] - m.cx, at[2] - m.cz) || 1;
+          const k = Math.min(1, 0.52 / d);
+          const y = clamp(at[1], 0.12, 2.15);
+          const hp = [m.cx + (at[0] - m.cx) * k, y, m.cz + (at[2] - m.cz) * k];
+          crouch = y < 0.6 ? 0.9 : y < 1 ? 0.45 : 0;
+          hands = [V.add(hp, [-0.05, 0, 0]), V.add(hp, [0.05, 0, 0])];
+          if (holding) m.hand = hp;
+        } else if (party) {
+          const j = Math.abs(Math.sin((this.gt - this.celebrate) * 5 + m.x));
+          crouch = 0;
+          hands = [[m.cx - 0.28, 1.95 + 0.12 * j, m.cz], [m.cx + 0.28, 1.95 + 0.12 * j, m.cz]];
+          if (holding) m.hand = hands[1];
+        }
+        // Standing up to spin, the keeper is where the camera is: you see past him.
+        if (m.keeper && playing && this.opts.view === 'keeper' && m.cz > 0 && m.cz < 4) continue;
+        CK.person(R, {
+          pos: [m.cx, m.cz], face, crouch, run, phase: m.ph, hands,
+          gloves: m.keeper ? [0.78, 0.2, 0.14] : null, pads: m.keeper,
+          col: { skin: Math.abs(Math.round(m.x * 7)) % 3 === 0 ? CK.COL.skin2 : CK.COL.skin },
+          helmet: m.name === 'short leg' ? CK.COL.cap : null,
+        });
+      }
+
+      // Umpires, in white coats, and the batter at the other end.
+      const u = [-0.55, -21.6];
+      let uh = null;
+      if (this.phase === 'dead' && this.umpire === 'out' && this.gt - this.celebrate > 0.5) uh = [[u[0] - 0.1, 0.85, u[1] + 0.1], [u[0] - 0.22, 2.02, u[1] + 0.18]].reverse();
+      else if (this.phase === 'dead' && this.umpire === 'six') uh = [[u[0] + 0.24, 2, u[1]], [u[0] - 0.24, 2, u[1]]];
+      else if (this.phase === 'dead' && this.umpire === 'four') uh = [[u[0] + 0.25, 0.85, u[1]], [u[0] - 0.4 + 0.35 * Math.sin(this.time * 8), 1.25, u[1] + 0.4]];
+      const coat = { shirt: [0.93, 0.92, 0.88], pants: [0.13, 0.13, 0.15], hat: [0.93, 0.91, 0.84], boot: [0.1, 0.1, 0.1] };
+      CK.person(R, { pos: u, face: 0, col: coat, wide: true, hands: uh });
+      CK.person(R, { pos: [-21, 0.6], face: Math.PI / 2, col: coat, wide: true });
+      const rr = this.runners();
+      const moving = playing && this.run && this.run.active ? 1 : 0;
+      const back = this.run && this.run.done % 2;
+      const kit = { gloves: CK.COL.glove, helmet: CK.COL.batCap, pads: true };
+      const n = [rr[1][0], rr[1][1]];
+      const nh = [[n[0] + 0.14, 0.92, n[1] + 0.2], [n[0] + 0.05, 0.9, n[1] + 0.24]];
+      CK.person(R, { pos: n, face: back ? FACE : 0, run: moving, phase: this.time * 11, ...kit, hands: moving ? null : nh });
+      R.limb([n[0] + 0.1, 0.9, n[1] + 0.24], [n[0] + 0.24, 0.06, n[1] + 0.5], 0.04, CK.COL.willow);
+      if (!playing || (this.run && (this.run.active || this.run.done))) {
+        const s = playing ? rr[0] : [-0.32, 0];
+        CK.person(R, { pos: s, face: playing ? (back ? 0 : FACE) : Math.PI / 2 + 0.3, run: moving, phase: this.time * 11 + 1, crouch: playing ? 0 : 0.2, ...kit });
+      }
+
+      // The bowler.
+      const t = playing ? this.bt : -this.bowler.runUp / 6.6;
+      const pose = CK.bowlerPose(this.bowler, t);
+      if (this.phase === 'runup' && pose.run) {
+        const k = Math.floor(pose.phase / Math.PI);
+        if (k !== this.stepN) {
+          this.stepN = k;
+          this.sound.step(smooth(-26, -18, pose.z));
+        }
+      }
+      this.handP = CK.drawBowler(R, this.bowler, t);
+      const bw = this.men.find((m) => m.bowler);
+      bw.cx = pose.x;
+      bw.cz = pose.z;
+      if (this.phase === 'play' && this.res.man === bw && this.held) bw.hand = null;
+    }
+  }
+
+  window.addEventListener('DOMContentLoaded', () => {
+    try {
+      CK.game = new Game();
+    } catch (e) {
+      console.error(e);
+      const el = $('fatal');
+      el.hidden = false;
+      el.textContent = `Couldn't start the 3D view: ${e.message}`;
+    }
+  });
+})(window);
