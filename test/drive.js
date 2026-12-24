@@ -47,10 +47,12 @@
     window.follow = (t) => {
       const s = (t - T0 - (o.late || 0)) / 1000 - at.t;
       let d = Math.max(-0.7, Math.min(0.7, s * (o.speed ?? 6.5)));
+      // A drive starts at the ball; from further below it would go in the air.
+      if (Math.sin(a) > 0.5 && !o.loft) d = Math.max(-0.12, d);
       // Like a hand on a mouse: wait on the line, quick backlift, then the flick.
       if (o.human) {
         const e = (a, b) => CK.smooth(a, b, s);
-        d = -0.42 * e(-0.46, -0.3) + 1.05 * Math.pow(CK.clamp((s + 0.13) / 0.21, 0, 1), 1.7);
+        d = (Math.sin(a) > 0.5 && !o.loft ? -0.12 : -0.42) * e(-0.46, -0.3) + 1.05 * Math.pow(CK.clamp((s + 0.13) / 0.21, 0, 1), 1.7);
       }
       return px(at.p[0] + ox + Math.cos(a) * d, Math.max(0.05, at.p[1] + oy + Math.sin(a) * d), z);
     };
@@ -88,7 +90,7 @@ window.innings = (level, skill = { line: 0.035, time: 20 }, maxBalls = 900) => {
     const at = CK.deliveryAt(g.ball, CK.planeAt(g.ideal));
     const [x, y] = at.p;
     const wide = x > 0.42;
-    const angle = wide && rnd() < 0.5 ? null : y > 0.85 ? (x > 0.25 ? -10 : 180) : x > 0.25 ? -40 : x < -0.08 ? 215 : -90;
+    const angle = wide && rnd() < 0.5 ? null : y > 0.85 ? (x > 0.25 ? -10 : 180) : x > 0.25 ? -40 : x < -0.08 ? 160 : 90;
     const block = rnd() < 0.45;
     const off = angle === null ? [-0.7, 0.4] : [rnd.gauss() * skill.line, rnd.gauss() * skill.line];
     shot(angle ?? 0, { speed: angle === null || block ? 0 : 6.5, late: rnd.gauss() * skill.time, off });
@@ -165,17 +167,19 @@ window.film = (angle, o = {}) => {
 };
 // Every stroke in the book, one row each.
 window.STROKES = {
-  straight: [-90, { ball: { lenZ: -4.2, lineX: 0.12 } }],
-  cover: [-48, { ball: { lenZ: -4.2, lineX: 0.42 } }],
-  onDrive: [-118, { ball: { lenZ: -4, lineX: -0.02 } }],
-  flick: [-150, { ball: { lenZ: -4.6, lineX: -0.2 } }],
+  straight: [90, { ball: { lenZ: -4.2, lineX: 0.12 } }],
+  cover: [35, { ball: { lenZ: -4.2, lineX: 0.42 } }],
+  onDrive: [118, { ball: { lenZ: -4, lineX: -0.02 } }],
+  flick: [150, { ball: { lenZ: -4.6, lineX: -0.2 } }],
   defend: [-90, { speed: 0, ball: { lenZ: -5, lineX: 0.1 } }],
   backDefend: [-90, { speed: 0, ball: { lenZ: -8, lineX: 0.1 } }],
   cut: [-12, { ball: { lenZ: -8, lineX: 0.6 } }],
   pull: [190, { ball: { lenZ: -8.4, lineX: 0.05 } }],
   hook: [168, { ball: { lenZ: -9.6, lineX: 0.02, speed: 39 } }],
   sweep: [185, { ball: { lenZ: -3.6, lineX: -0.05 }, speed: 7.5 }],
-  loft: [80, { ball: { lenZ: -4.2, lineX: 0.1 } }],
+  loft: [80, { loft: true, ball: { lenZ: -4.2, lineX: 0.1 } }],
+  lateCut: [-40, { ball: { lenZ: -8, lineX: 0.5 } }],
+  ramp: [-90, { ball: { lenZ: -3.8, lineX: 0.05 } }],
   miss: [-90, { off: [-0.24, 0], ball: { lenZ: -4.6, lineX: 0.35 } }],
 };
 const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))));

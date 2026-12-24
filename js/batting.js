@@ -4,7 +4,7 @@
 //
 //   where the bat is        -> middle, edge or miss
 //   how fast it is moving   -> power (a still bat is a defensive block)
-//   which way it is moving  -> off side / leg side
+//   which way it is moving  -> off side / leg side; straight down is a ramp
 //   did it come from below  -> in the air (you got under it), otherwise along the ground
 //   when it gets there      -> early drags it to leg and up, late slices it to off
 //
@@ -25,16 +25,18 @@
   // gentle flick count for more bat speed.
   CK.LEVELS = {
     backyard: { name: 'Backyard', pace: 0.46, width: 1.8, front: 1.5, back: 1.0, reach: 0.06, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1 },
-    village: { name: 'Village', pace: 0.6, width: 1.55, front: 1.15, back: 0.85, reach: 0.035, lag: 0.05, hold: 0.055, catching: 0.72, move: 0.5, adapts: true, power: 1.35, lead: 0.85 },
-    club: { name: 'Club', pace: 0.74, width: 1.3, front: 0.75, back: 0.6, reach: 0.015, lag: 0.035, hold: 0.04, catching: 0.85, move: 0.75, power: 1.15, lead: 0.6 },
-    state: { name: 'First-class', pace: 0.88, width: 1.12, front: 0.5, back: 0.42, reach: 0.005, lag: 0.02, hold: 0.025, catching: 0.95, move: 0.95, power: 1.05, lead: 0.35 },
-    test: { name: 'Test', pace: 1, width: 1, front: 0.32, back: 0.3, reach: 0, lag: 0.012, hold: 0.015, catching: 1, move: 1, power: 1, lead: 0.2 },
+    village: { name: 'Village', pace: 0.6, width: 1.65, front: 1.2, back: 0.9, reach: 0.045, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9 },
+    club: { name: 'Club', pace: 0.74, width: 1.5, front: 1.0, back: 0.8, reach: 0.035, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8 },
+    state: { name: 'First-class', pace: 0.88, width: 1.4, front: 0.9, back: 0.75, reach: 0.028, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7 },
+    test: { name: 'Test', pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6 },
   };
 
   const HALF_W = 0.054;
   const TOE = 0.17; // sweet spot to toe
   const SHOULDER = 0.4; // sweet spot to where the blade ends
   const HANDS = 0.56; // sweet spot to the hands
+  const TURN = 0.05; // s to see whether a bat coming down is a ramp or a backswing
+  const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge
 
   class Bat {
     constructor(level) {
@@ -59,7 +61,7 @@
       this.dirY = 0;
       this.theta = 0;
       this.travel = 0;
-      this.low = this.y;
+      this.low = this.high = this.y;
       this.best = null;
       this.done = false;
       this.recent = [];
@@ -68,7 +70,7 @@
       this.ready = 0;
       this.follow = null;
       this.aim = { x: 0.1, y: 0.45, ttc: null };
-      this.stroke = { cross: 0, leg: 0.5, low: 0, loft: 0, commit: 0, yaw: 0, lean: 0, lift: 0, past: 0 };
+      this.stroke = { cross: 0, leg: 0.5, low: 0, loft: 0, commit: 0, yaw: 0, lean: 0, lift: 0, past: 0, ramp: 0 };
     }
 
     // Watch a delivery from the hand, so the bat comes down to the height the ball
@@ -138,6 +140,7 @@
 
       // Where the present upward movement began.
       if (this.vy < 0.25) this.low = this.y;
+      if (this.vy > -0.25) this.high = this.y;
 
       this.foot += (this.footTarget - this.foot) * ease(dt, 0.075);
 
@@ -149,6 +152,11 @@
     // 0 = swinging from the line of the ball or above, 1 = right underneath it.
     get under() {
       return smooth(0.2, 0.42, this.y - this.low);
+    }
+
+    // Is the bat being pulled straight down, to open under the ball?
+    get dropping() {
+      return this.energy > 2 && this.dirY < -0.5 && Math.abs(this.dirX) < 0.6 * -this.dirY;
     }
 
     // Work out which stroke is being played and how far through it the bat is.
@@ -166,8 +174,10 @@
       // height go cross-bat: cut to off, pull to leg, sweep if it is low.
       const hz = lerp(0.12, Math.abs(this.dirX), commit);
       const sweep = 0.35 * smooth(0.9, 0.98, -this.dirX) * commit * smooth(0, 0.5, this.foot);
-      to('cross', smooth(0.55, 0.9, a.y + sweep + (hz - 0.5) * (hz > 0.5 ? 0.7 : 1.2)), 0.026);
+      to('cross', smooth(0.55, 0.9, a.y + sweep + (hz - 0.5) * (hz > 0.5 ? 0.7 : 2.2)) * (1 - s.ramp), 0.026);
       if (commit > 0.2) to('leg', smooth(0.2, -0.2, this.dirX), 0.026);
+      // Late and straight down: the ramp. Earlier than that it is a backswing.
+      to('ramp', this.dropping && a.ttc !== null && a.ttc < 0.12 && this.high - this.y > 0.06 ? 1 : 0, 0.03);
       to('low', smooth(0.62, 0.42, a.y), 0.05);
       to('commit', commit, 0.018);
       to('loft', commit * Math.max(0, this.dirY) * this.under, 0.026);
@@ -193,7 +203,7 @@
       to('past', commit * smooth(0, 0.45, -gap) * (1 - early), 0.03);
 
       // 0 = blade hanging straight down, 90 degrees = level, pointing to off.
-      this.theta = lerp(s.lean, 84 * DEG, s.cross);
+      this.theta = lerp(s.lean, 84 * DEG, s.cross) * (1 - s.ramp);
 
       // Swung and missed: the bat carries on through.
       if (this.done && !this.follow && commit > 0.6 && gap < 0.04) this.carryThrough([this.x, this.y, this.planeZ]);
@@ -208,8 +218,10 @@
       this.follow = {
         t: 0,
         S, L: pose.L,
+        W: pose.W,
         H: V.mad(S, pose.L, -HANDS),
         stroke: { ...s },
+        ramp: s.ramp > 0.5,
         // A firm push is checked at shoulder height; a full swing goes over the shoulder.
         end: lerp(0.42, 1, smooth(3.2, 7.2, this.energy)),
         T: lerp(0.5, 0.4, smooth(3, 8, this.energy)),
@@ -255,11 +267,13 @@
       // A bat at rest waits for the ball to reach it, leaving time to swing.
       if (!gone && (this.energy > 1.6 || tau >= 0)) {
         const w = this.hw + P.BALL_R * 0.95;
+        const level = lerp(1, CROSS, this.stroke.cross);
         let c = null;
         const spots = [0, 1, 2, 3].map((i) => this.recent[Math.round(((this.recent.length - 1) * i) / 3)][1]);
         if (tau < 0) for (const f of [0.33, 0.67, 1]) spots.push(V.lerp(seen, [this.aim.x, this.aim.y, this.planeZ], f * L.lead));
         for (const q of spots) {
-          const [u, v] = this.offset(q[0], q[1]);
+          const [u0, v] = this.offset(q[0], q[1]);
+          const u = u0 / level;
           const hit = Math.abs(u) <= w + L.reach && v > -(HANDS + 0.08) && v < TOE + P.BALL_R + L.reach;
           const score = (u / this.hw) ** 2 + (v / 0.26) ** 2 + 0.3 * tau * tau;
           if (!c || (hit && !c.hit) || (hit === c.hit && score < c.score)) c = { u, v, hit, score };
@@ -278,6 +292,9 @@
             dirX: this.dirX,
             dirY: this.dirY,
             under: this.under,
+            drop: this.high - this.y,
+            ballY: seen[1],
+            down: this.dropping,
             theta: this.theta,
             x: this.x,
             y: this.y,
@@ -301,9 +318,32 @@
         b.stroke = { ...this.stroke, loft: b.stroke.loft };
       }
       const held = t - b.t;
+      if (b.turned) {
+        // The drive that follows a backswing: give it time to get going again.
+        b.dirX = this.dirX;
+        b.dirY = this.dirY;
+        b.energy = Math.max(b.energy, this.energy);
+        b.stroke = { ...this.stroke, ramp: 0, loft: 0 };
+        if (t - b.turned < Math.max(TURN, L.hold)) return null;
+      } else if (this.dropping) {
+        b.down = true;
+        b.drop = Math.max(b.drop, this.high - this.y);
+        b.dirX = this.dirX;
+        b.dirY = this.dirY;
+      } else if (b.down && this.vy > 0.8) {
+        // It came back up: that was the backswing of a drive, not a ramp.
+        b.down = false;
+        b.turned = t;
+        b.under = smooth(0.2, 0.42, b.ballY - this.low);
+        return null;
+      }
+      // Still going down after a moment, it is a ramp. If it has stopped, wait a
+      // little longer to see whether it turns.
+      if (b.down && held < (this.vy < -1 ? TURN : 0.085)) return null;
       const spent = b.energy > 1.6 && this.energy < 0.97 * b.energy;
       if (held < L.hold && !(spent && held > 0.008)) return null;
       this.done = true;
+      b.ramp = !!b.down && b.drop > 0.14;
       return this.contact(b);
     }
 
@@ -316,17 +356,25 @@
       const gx = c.dirX;
       const gy = c.dirY;
 
+      const ramp = !!c.ramp;
+      const cross = c.stroke && !ramp ? c.stroke.cross : 0;
+
       // Face of the bat: yaw towards off (+) or leg (-), and loft.
       const reachX = c.x - this.bodyX - 0.36;
-      let yaw = lerp(clamp(reachX * 0.45, -0.35, 0.35), 57 * DEG * gx, commit);
-      let loft = lerp(-13 * DEG, (-3 + (gy > 0 ? lerp(-6, 29, c.under ?? 1) * gy : 9 * gy)) * DEG, commit);
-      yaw += commit * 22 * DEG * c.tau;
+      // A level bat goes right round the ball: cuts go square or finer, pulls square.
+      const g = Math.hypot(gx, gy);
+      const round = g > 0.05 ? (gx > 0 ? 66 : -52) * Math.sqrt(Math.abs(gx) / g) * Math.min(1, 1.3 * g) : 0;
+      const under = lerp(c.under ?? 1, Math.max(c.under ?? 1, smooth(0.35, 0.6, gy)), cross);
+      let yaw = lerp(clamp(reachX * 0.45, -0.35, 0.35), lerp(57 * gx, round, cross) * DEG, commit);
+      let loft = lerp(-13 * DEG, (-3 + (gy > 0 ? lerp(-6, 29, under) * gy : 9 * gy)) * DEG, commit);
+      if (gx > 0 && gy < 0) yaw += commit * cross * 45 * gx * -gy * DEG; // chopped down on: a late cut
+      yaw += commit * lerp(22, gx > 0 ? 34 : 26, cross) * DEG * c.tau;
       loft -= commit * 12 * DEG * c.tau;
       const face = [Math.sin(yaw) * Math.cos(loft), Math.sin(loft), -Math.cos(yaw) * Math.cos(loft)];
 
-      // How cleanly it was struck.
+      // How cleanly it was struck. A ramp slides under, so its height matters less.
       const across = c.u / this.hw;
-      const along = Math.exp(-((c.v / 0.2) ** 2));
+      const along = Math.exp(-(((ramp ? 0.45 : 1) * c.v / 0.2) ** 2));
       const middle = clamp(1 - 0.55 * across * across, 0, 1) * (0.35 + 0.65 * along);
 
       // Past the face the contact normal rolls round the edge.
@@ -338,7 +386,7 @@
 
       const glove = c.v < -(SHOULDER + 0.02);
       const footwork = 1 - 0.13 * Math.abs(this.foot - (c.idealFoot ?? this.idealFoot ?? 0));
-      const batSpeed = 30 * (1 - Math.exp(-Math.pow(energy / 4.4, 1.35))) * footwork;
+      const batSpeed = (30 + 3 * cross) * (1 - Math.exp(-Math.pow(energy / 4.4, 1.35))) * footwork;
       const eA = glove ? 0.02 : 0.05 + 0.2 * middle;
 
       const vn = Math.max(0, -V.dot(c.vel, n));
@@ -347,6 +395,16 @@
       const grip = lerp(0.6, 0.93, clamp(roll / (Math.PI / 2), 0, 1)) * (glove ? 0.45 : 1);
       const out = V.mad(V.mul(tang, grip), n, eA * vn + (1 + eA) * push);
       if (roll > 25 * DEG || glove) out[1] += (rnd() - 0.27) * 5;
+      if (ramp) {
+        // The open face lifts the ball on over the keeper, mostly on its own pace.
+        // Pull down and across to go finer or squarer. Off centre, it balloons.
+        const behind = (180 - 50 * clamp(gx, -0.6, 0.6) - 16 * across) * DEG;
+        const up = (36 - 10 * Math.min(c.tau, 0.2) + 24 * (1 - middle)) * DEG;
+        const pace = (0.62 * V.len(c.vel) + 0.45 * batSpeed) * (0.25 + 0.75 * middle);
+        out[0] = Math.sin(behind) * Math.cos(up) * pace;
+        out[1] = Math.sin(up) * pace;
+        out[2] = -Math.cos(behind) * Math.cos(up) * pace;
+      }
 
       const ax = Math.abs(across);
       const kind = glove ? 'glove' : ax > 1.02 ? 'edge' : ax > 0.72 ? 'thick' : middle > 0.72 ? 'middle' : 'ok';
@@ -355,7 +413,7 @@
       if (commit > 0.35) this.carryThrough([c.x, c.y, c.z]);
 
       return {
-        ...c, face, kind, middle, across, commit, batSpeed, out,
+        ...c, ramp, face, kind, middle, across, commit, batSpeed, out,
         speed: V.len(out),
         edgeSide: sgn,
         p: c.p.slice(),
@@ -386,7 +444,7 @@
   CK.planeAt = (foot) => (foot >= 0 ? -0.35 - 0.67 * foot : -0.35 - 0.7 * foot);
 
   // Which foot a length asks for: full balls forward, short balls back.
-  CK.idealFoot = (pitchZ) => 1 - 2 * smooth(4.2, 9.2, -pitchZ);
+  CK.idealFoot = (pitchZ) => 1 - 2 * smooth(4.2, 8.2, -pitchZ);
 
   // Where the front pad is, for lbw. It goes with the bat on a forward stride.
   CK.padX = (bat) => {

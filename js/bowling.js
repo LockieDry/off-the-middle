@@ -46,8 +46,10 @@
       spec.eb = 0.62;
       spec.mu = 0.2;
       const r = rnd();
-      spec.lenZ = (r < 0.18 ? -1.6 : r < 0.82 ? -3.1 : -5.4) + err() * 0.45;
-      spec.lineX = (r < 0.18 ? 0.12 : bowler.spin < 0 ? 0.1 : 0.2) + err() * 0.14;
+      // One in five is dragged down: rock back and cut or pull it.
+      const short = r > 0.8;
+      spec.lenZ = (r < 0.16 ? -1.6 : short ? -7.2 : -3.1) + err() * 0.45;
+      spec.lineX = (r < 0.16 ? 0.12 : short ? (rnd() < 0.5 ? 0.45 : 0.05) : bowler.spin < 0 ? 0.1 : 0.2) + err() * 0.14;
       label = wrong ? 'googly' : bowler.spin < 0 ? 'off-break' : 'leg-break';
     } else {
       const inward = rnd() < bowler.inswing;
@@ -65,6 +67,12 @@
         spec.lineX = 0.04 + err() * 0.1;
         spec.speed *= 1.01;
         label = 'yorker';
+      } else if (r < bowler.bouncer + bowler.yorker + 0.2) {
+        // Back of a length: with width it is there to cut, at the body to pull.
+        spec.lenZ = -7.9 + err() * 0.5;
+        spec.lineX = (rnd() < 0.55 ? 0.46 : 0.02) + err() * 0.1;
+        spec.curve *= 0.4;
+        label = 'short ball';
       } else {
         const full = rnd() < 0.3;
         spec.lenZ = (full ? -3.2 : -5.9) + err() * (full ? 0.55 : 0.9);
@@ -77,9 +85,11 @@
     }
     if (level.gentle) {
       // Pitched up on off stump: something to hit every ball.
-      spec.lenZ = -4.3 + err() * 0.6;
-      spec.lineX = 0.14 + err() * 0.1;
-      if (!bowler.spin) label = 'seamer';
+      const short = rnd() < 0.28;
+      spec.lenZ = (short ? -8 : -4.3) + err() * 0.5;
+      spec.lineX = (short ? (rnd() < 0.5 ? 0.42 : 0.02) : 0.14) + err() * 0.09;
+      if (short) label = bowler.spin ? 'long hop' : 'short ball';
+      else if (!bowler.spin) label = 'seamer';
     }
     spec.lineX = clamp(spec.lineX, -0.3, 0.85);
     const ball = CK.aimDelivery(spec);

@@ -2,7 +2,7 @@
 // the game is fair and cricket-like.
 //   node test/sim.js                 everything
 //   node test/sim.js physics         just the ball and bat tables
-//   node test/sim.js test swing      one level and one intent (swing|loft|block)
+//   node test/sim.js test swing      one level and one intent (swing|loft|block|ramp)
 const load = (f) => require('../js/' + f);
 ['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding'].forEach(load);
 const CK = globalThis.CK;
@@ -52,15 +52,18 @@ function playBall(level, bowler, skill, rnd, intent) {
     if (py > 0.85) ang = px > 0.3 ? -10 : 180 + 10 * rnd();
     else if (px > 0.25) ang = -35;
     else if (px < -0.08) ang = 215;
-    else ang = -90 + 25 * rnd.gauss();
+    else ang = 90 + 20 * rnd.gauss();
     if (intent === 'loft') ang = 80;
+    if (intent === 'ramp') ang = -90 + 10 * rnd.gauss();
     ang *= CK.DEG;
   }
   // Practised players come through on a straight line. A newcomer waits with the
   // mouse where they expect the ball, then flicks, half the time with a backlift.
-  const lifts = rnd() < 0.5 ? 0.35 : 0;
+  // Straight drives start at the ball: from well below it they would go in the air.
+  const drive = intent === 'swing' && Math.sin(ang) > 0.5;
+  const lifts = rnd() < 0.5 ? (drive ? 0.15 : 0.35) : 0;
   const pos = (t) => {
-    let d = CK.clamp((t - tt) * spd, -0.8, 0.8);
+    let d = CK.clamp((t - tt) * spd, drive ? -0.15 : -0.8, 0.8);
     if (skill.hand && intent !== 'block') {
       const s = t - tt;
       d = -lifts * CK.smooth(-0.45, -0.25, s) + (lifts + 0.45) * Math.pow(CK.clamp((s + (lifts ? 0.13 : 0.02)) / 0.2, 0, 1), 1.6);

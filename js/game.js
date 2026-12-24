@@ -97,11 +97,11 @@
         $('sens').value = this.opts.sens;
         $('bowlerRow').hidden = this.opts.mode !== 'nets';
         $('levelNote').textContent = {
-          backyard: 'About 65 km/h, pitched up, a big bat. Start here. In the nets the pace adjusts to how you are hitting it.',
+          backyard: 'About 65 km/h, a big bat, and some short ones to cut and pull. Start here. In the nets the pace adjusts to how you are hitting it.',
           village: 'About 85 km/h with a wide bat. The pace adjusts to you in the nets.',
           club: 'About 105 km/h with some movement.',
           state: 'About 125 km/h. You need to pick length early.',
-          test: 'Up to 148 km/h, under half a second, a regulation bat.',
+          test: 'Up to 148 km/h, under half a second, a slightly generous bat.',
         }[this.opts.level];
         const b = this.opts.top[this.opts.level];
         $('best').textContent = b ? `Your best at this level: ${b}` : '';
@@ -774,6 +774,7 @@
       if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? 'Start the swing sooner' : 'Let it come to you';
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
       else if (h && this.opts.feet === 'manual' && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
+      else if (h && h.ramp && h.middle < 0.6) card.tip = 'Get right behind the line to ramp it';
       else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5) card.tip = 'You got under it, so it went up';
       this.hud.card(card);
     }

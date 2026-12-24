@@ -50,15 +50,15 @@
     const sweep = s.cross * s.leg * s.low;
     return [
       bat.bodyX + 0.04 + 0.1 * f * smooth(0.1, 0.5, bat.x - bat.bodyX - 0.3) + 0.12 * b * (1 - s.leg * s.cross),
-      lerp(0.9 - 0.09 * f + 0.02 * b, 0.56, sweep),
+      lerp(lerp(0.9 - 0.09 * f + 0.02 * b, 0.56, sweep), 0.7, s.ramp),
       0.03 - 0.57 * f + 0.4 * b,
     ];
   };
 
   // Blade direction (hands to toe) at contact for the cross-bat shots.
   function crossContact(s) {
-    const pull = mix([0.97, -0.1, -0.2], [0.88, -0.3, -0.36], s.low); // sweep when the ball is low
-    const cut = [0.93, -0.32, -0.06];
+    const pull = mix([0.88, -0.1, -0.46], [0.88, -0.3, -0.36], s.low); // sweep when the ball is low
+    const cut = [0.82, -0.32, 0.4]; // the ball is let come through, so the toe trails
     return mix(cut, pull, s.leg);
   }
 
@@ -96,8 +96,15 @@
     const z = plane + (0.62 * smooth(0, 1, q) - 0.12 * f) * depth;
     const k = (z - eye[2]) / (plane - eye[2]);
     const S = [eye[0] + (bat.x - eye[0]) * k, eye[1] + (bat.y - eye[1]) * k, z];
-    const L = tip(mix(straight, crossed, s.cross), (S[1] - 0.62) / HANDS);
-    return { S, L, W: faceAxis(s, L, 0, s.cross * (1 - smooth(0.35, 0.85, q))), q };
+    let L = tip(mix(straight, crossed, s.cross), (S[1] - 0.62) / HANDS);
+    let W = faceAxis(s, L, 0, s.cross * (1 - smooth(0.35, 0.85, q)));
+    if (s.ramp > 0.001) {
+      // Ramp: blade laid flat, pointing down the pitch with its face to the sky.
+      L = mix(L, [0.16, -0.2, -0.96], s.ramp);
+      W = V.lerp(W, [1, 0, 0.16], s.ramp);
+      W = V.cross(L, V.norm(V.cross(W, L)));
+    }
+    return { S, L, W, q };
   }
 
   // Across-the-blade direction, which fixes where the face points. Drives turn
@@ -117,6 +124,14 @@
     const s = k.stroke;
     const u = k.end * (1 - Math.pow(1 - clamp(k.t / k.T, 0, 1), 2.3));
     const [bx, , hz] = CK.hipOf(bat);
+    if (k.ramp) {
+      // Hands lift and the blade flicks up past the ear.
+      const H = [[0, k.H], [0.25, V.add(k.H, [0, 0.14, -0.02])], [0.6, [bx + 0.22, 1.2, hz - 0.36]], [1, [bx + 0.12, 1.42, hz - 0.28]]];
+      const B = [[0, k.L], [0.25, V.norm([0.12, 0.35, -0.93])], [0.6, V.norm([0.05, 0.95, -0.3])], [1, V.norm([-0.1, 0.8, 0.6])]];
+      const L = V.norm(along(B, u));
+      const n = V.norm(V.cross([1, 0, 0.1], L));
+      return { S: V.mad(along(H, u), L, HANDS), L, W: V.cross(L, n), u };
+    }
     const F = [Math.sin(s.yaw), 0, -Math.cos(s.yaw)];
     const drop = -0.3 * s.cross * s.leg * s.low;
     const at = (x, y, z) => [bx + x, y + drop, hz + z];
@@ -155,10 +170,13 @@
   CK.shotName = function (hit) {
     const s = hit.stroke;
     const back = hit.foot < -0.25;
+    if (hit.ramp) return 'Ramp';
     if (hit.commit < 0.35) return back ? 'Back-foot defence' : 'Forward defence';
     if (s.cross > 0.5) {
       if (s.leg > 0.5) return s.low > 0.5 ? 'Sweep' : hit.y > 1.25 ? 'Hook' : 'Pull';
-      return hit.tau > 0.45 ? 'Late cut' : hit.y < 0.6 ? 'Square drive' : 'Cut';
+      const angle = Math.atan2(hit.out[0], -hit.out[2]) / DEG;
+      if (hit.y > 0.7 && hit.out[1] > 0.25 * hit.speed) return 'Upper cut';
+      return angle > 112 ? 'Late cut' : hit.y < 0.6 && !back ? 'Square drive' : 'Cut';
     }
     const yaw = (Math.atan2(hit.face[0], -hit.face[2]) * 180) / Math.PI;
     const kind = back ? 'Back-foot ' : '';

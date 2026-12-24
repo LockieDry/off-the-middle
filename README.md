@@ -24,7 +24,8 @@ and the ball comes off however the bat was moving when they met:
 
 - where the bat is: middle, edge or miss
 - how fast it is moving: power (a still bat is a block)
-- which way it is moving: off side or leg side
+- which way it is moving: off side or leg side, or straight down for a ramp
+- how high the ball is: sideways swings at a rising ball are cuts and pulls
 - where the swing started: from the line of the ball it stays down, from below it goes up
 - when it arrives: early drags to leg and up, late slices to off and down
 
@@ -49,4 +50,5 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `test/drive.js` is a console helper for playing exact shots in the browser, and
 `test/perf.js` measures how smoothly it runs.
+`node test/shots.js` lists the shot each mouse movement plays at each kind of ball, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.
