@@ -1,5 +1,9 @@
 // A small WebGL2 renderer: instanced lit meshes, planar shadows, and procedural
 // shaders for the turf, stands and sky. No libraries, no image files.
+//
+// The scenery is by far the dearest thing to draw and hardly changes, so once the
+// camera is still a snapshot of it is taken and reused. Players, bat and ball are
+// drawn over it every frame.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const { V, M4 } = CK;
@@ -9,8 +13,10 @@
 
   const NOISE = `
   float hash(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
-  float noise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f);
-    return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y); }
+  // Smooth value noise: one lookup in a tile of random numbers, letting the
+  // graphics card do the blending.
+  uniform sampler2D uNoise;
+  float noise(vec2 p){ vec2 i=floor(p), f=p-i; return texture(uNoise,(i+f*f*(3.-2.*f)+.5)/256.).r; }
   float fbm(vec2 p){ float a=.5,s=0.; for(int i=0;i<4;i++){ s+=a*noise(p); p=p*2.03+17.1; a*=.5; } return s; }`;
 
   const COMMON = `
@@ -166,6 +172,10 @@
     vec3 l=k==2?vec3(1.5):vec3(.95,.95,.92)+.35*SUNC*max(0.,-normalize(vW-vec3(0.,0.,-8.8)).x*.8+.2);
     o=vec4(tone(haze(c*l,length(vW-uCam))),1.);
   }`;
+
+  const COPY_FS = `#version 300 es
+  precision highp float; uniform highp sampler2D uPic; out vec4 o;
+  void main(){ o=vec4(texelFetch(uPic,ivec2(gl_FragCoord.xy),0).rgb,1.); }`;
 
   const RIB_VS = `#version 300 es
   layout(location=0) in vec3 a; layout(location=1) in vec4 c; uniform mat4 uVP; out vec4 vC;
@@ -325,10 +335,11 @@
         sky: this.program(SKY_VS, SKY_FS),
         stand: this.program(STAND_VS, STAND_FS),
         rib: this.program(RIB_VS, RIB_FS),
+        copy: this.program(SKY_VS, COPY_FS),
       };
       const geo = { sphere: sphere(20, 14), capsule: capsule(12, 4), box: box(), cyl: cylinder(18), blade: blade() };
       this.lists = {};
-      for (const list of ['main', 'plain', 'ghost']) {
+      for (const list of ['scene', 'main', 'plain', 'ghost']) {
         this.lists[list] = {};
         for (const g in geo) this.lists[list][g] = this.batch(geo[g]);
       }
@@ -348,6 +359,102 @@
       this.ribData = [];
       this.wear = 0.3;
       this.cheer = 0;
+      this.quality = 1; // lowered by the game on machines that can't keep up
+      this.shot = null; // the view the snapshot was taken from
+      this.seen = null; // the view last drawn in full
+      this.clock = 0; // clouds and crowd: runs only while the scenery is being drawn
+      this.noiseTile();
+      CK.drawSurrounds(this);
+    }
+
+    noiseTile() {
+      const gl = this.gl;
+      const rnd = CK.rng(11);
+      const data = new Uint8Array(256 * 256).map(() => Math.floor(rnd() * 256));
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+
+    // Is this view of the scenery, near enough to the dot, the one in `d`?
+    same(d, cam, w, h) {
+      return (
+        d && d.w === w && d.h === h && this.cheer < 0.01 && Math.abs(d.wear - this.wear) < 0.004 &&
+        Math.max(Math.abs(cam.yaw - d.yaw), Math.abs(cam.pitch - d.pitch), Math.abs(cam.fov - d.fov)) < 1.5e-4 &&
+        V.len(V.sub(cam.pos, d.pos)) < 1e-3
+      );
+    }
+
+    // Lay down the scenery: from the snapshot if there is one for this view.
+    backdrop(cam, vp, ax, aspect, w, h) {
+      const gl = this.gl;
+      if (this.same(this.shot, cam, w, h)) {
+        gl.disable(gl.DEPTH_TEST);
+        gl.useProgram(this.prog.copy.p);
+        gl.bindVertexArray(this.quad);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.enable(gl.DEPTH_TEST);
+        return;
+      }
+      this.scenery(cam, vp, ax, aspect);
+      // Take the snapshot only when the camera has stopped: here on the second frame.
+      const still = this.same(this.seen, cam, w, h);
+      this.seen = { w, h, pos: cam.pos.slice(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, wear: this.wear };
+      if (still) {
+        gl.activeTexture(gl.TEXTURE1);
+        if (!this.pic || this.pic.w !== w || this.pic.h !== h) {
+          if (this.pic) gl.deleteTexture(this.pic.tex);
+          const tex = gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D, tex);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGB8, w, h);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+          this.pic = { tex, w, h };
+        }
+        gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, w, h);
+        this.shot = this.seen;
+      }
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
+
+    scenery(cam, vp, ax, aspect) {
+      const gl = this.gl;
+      let pr = this.prog.stand;
+      gl.useProgram(pr.p);
+      gl.uniformMatrix4fv(pr.u.uVP, false, vp);
+      gl.uniform3fv(pr.u.uCam, cam.pos);
+      gl.uniform1f(pr.u.uT, this.clock);
+      gl.uniform1f(pr.u.uCheer, this.cheer);
+      gl.bindVertexArray(this.stand);
+      gl.drawArrays(gl.TRIANGLES, 0, this.standN);
+
+      pr = this.prog.mesh;
+      gl.useProgram(pr.p);
+      gl.uniformMatrix4fv(pr.u.uVP, false, vp);
+      gl.uniform3fv(pr.u.uCam, cam.pos);
+      gl.uniform1f(pr.u.uShadow, 0);
+      this.drawLists(['scene']);
+
+      pr = this.prog.ground;
+      gl.useProgram(pr.p);
+      gl.uniformMatrix4fv(pr.u.uVP, false, vp);
+      gl.uniform3fv(pr.u.uCam, cam.pos);
+      gl.uniform1f(pr.u.uWear, this.wear);
+      gl.bindVertexArray(this.quad);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+      pr = this.prog.sky;
+      gl.useProgram(pr.p);
+      gl.uniform3fv(pr.u.uR, ax.right);
+      gl.uniform3fv(pr.u.uU, ax.up);
+      gl.uniform3fv(pr.u.uF, ax.fwd);
+      const t = Math.tan(cam.fov / 2);
+      gl.uniform2f(pr.u.uTan, t * aspect, t);
+      gl.uniform1f(pr.u.uT, this.clock);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
 
     program(vs, fs) {
@@ -368,6 +475,9 @@
         const name = gl.getActiveUniform(p, i).name;
         u[name] = gl.getUniformLocation(p, name);
       }
+      gl.useProgram(p);
+      if (u.uNoise) gl.uniform1i(u.uNoise, 0);
+      if (u.uPic) gl.uniform1i(u.uPic, 1);
       return { p, u };
     }
 
@@ -466,9 +576,12 @@
     }
 
     resize() {
-      const d = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(1, Math.round(this.canvas.clientWidth * d));
-      const h = Math.max(1, Math.round(this.canvas.clientHeight * d));
+      const cw = this.canvas.clientWidth;
+      const ch = this.canvas.clientHeight;
+      // Very large screens gain nothing you can see from more than about 4 million dots.
+      const d = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4.2e6 / Math.max(1, cw * ch))) * this.quality;
+      const w = Math.max(1, Math.round(cw * d));
+      const h = Math.max(1, Math.round(ch * d));
       if (this.canvas.width !== w || this.canvas.height !== h) {
         this.canvas.width = w;
         this.canvas.height = h;
@@ -493,50 +606,28 @@
       const proj = M4.persp(cam.fov, aspect, 0.08, 420);
       const vp = M4.mul(proj, M4.view(cam));
       const ax = cam.axes();
-      gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+      const { width: w, height: h } = this.canvas;
+      gl.viewport(0, 0, w, h);
       gl.clearColor(0.6, 0.72, 0.84, 1);
-      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
-      gl.enable(gl.DEPTH_TEST);
       gl.depthFunc(gl.LEQUAL);
       gl.disable(gl.BLEND);
 
       for (const l in this.lists)
         for (const g in this.lists[l]) {
           const b = this.lists[l][g];
-          if (!b.n) continue;
+          if (!b.n || (l === 'scene' && b.sent)) continue;
+          b.sent = true;
           gl.bindBuffer(gl.ARRAY_BUFFER, b.inst);
-          gl.bufferData(gl.ARRAY_BUFFER, b.data.subarray(0, b.n * STRIDE), gl.DYNAMIC_DRAW);
+          gl.bufferData(gl.ARRAY_BUFFER, b.data.subarray(0, b.n * STRIDE), l === 'scene' ? gl.STATIC_DRAW : gl.DYNAMIC_DRAW);
         }
 
-      let pr = this.prog.ground;
-      gl.useProgram(pr.p);
-      gl.uniformMatrix4fv(pr.u.uVP, false, vp);
-      gl.uniform3fv(pr.u.uCam, cam.pos);
-      gl.uniform1f(pr.u.uWear, this.wear);
-      gl.bindVertexArray(this.quad);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.enable(gl.DEPTH_TEST);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+      if (!this.same(this.shot, cam, w, h)) this.clock += Math.min(0.05, Math.max(0, time - (this.lastT ?? time)));
+      this.lastT = time;
+      this.backdrop(cam, vp, ax, aspect, w, h);
 
-      pr = this.prog.stand;
-      gl.useProgram(pr.p);
-      gl.uniformMatrix4fv(pr.u.uVP, false, vp);
-      gl.uniform3fv(pr.u.uCam, cam.pos);
-      gl.uniform1f(pr.u.uT, time);
-      gl.uniform1f(pr.u.uCheer, this.cheer);
-      gl.bindVertexArray(this.stand);
-      gl.drawArrays(gl.TRIANGLES, 0, this.standN);
-
-      pr = this.prog.sky;
-      gl.useProgram(pr.p);
-      gl.uniform3fv(pr.u.uR, ax.right);
-      gl.uniform3fv(pr.u.uU, ax.up);
-      gl.uniform3fv(pr.u.uF, ax.fwd);
-      const t = Math.tan(cam.fov / 2);
-      gl.uniform2f(pr.u.uTan, t * aspect, t);
-      gl.uniform1f(pr.u.uT, time);
-      gl.bindVertexArray(this.quad);
-      gl.drawArrays(gl.TRIANGLES, 0, 6);
-
-      pr = this.prog.mesh;
+      let pr = this.prog.mesh;
       gl.useProgram(pr.p);
       gl.uniformMatrix4fv(pr.u.uVP, false, vp);
       gl.uniform3fv(pr.u.uCam, cam.pos);
@@ -579,7 +670,7 @@
       gl.bindVertexArray(null);
 
       this.ribData.length = 0;
-      for (const l in this.lists) for (const g in this.lists[l]) this.lists[l][g].n = 0;
+      for (const l in this.lists) if (l !== 'scene') for (const g in this.lists[l]) this.lists[l][g].n = 0;
     }
   }
 

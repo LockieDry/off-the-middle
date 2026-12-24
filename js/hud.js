@@ -97,7 +97,7 @@
         c.arc(X(g.ballP[0]), Y(g.ballP[2]), 2.8, 0, 7);
         c.fill();
       }
-      $('fieldName').textContent = g.fieldLabel;
+      if ($('fieldName').textContent !== g.fieldLabel) $('fieldName').textContent = g.fieldLabel;
     }
 
     // The bat face with the point of contact, and when you got there.

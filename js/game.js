@@ -38,6 +38,8 @@
       this.gt = 0;
       this.time = 0;
       this.last = performance.now();
+      this.lead = 0;
+      this.gaps = [];
       this.menuT = 0;
       this.traces = [];
       this.shake = 0;
@@ -55,7 +57,7 @@
       this.input.onUnlock = () => this.live() && this.pause();
       this.input.onClick = () => this.live() && !this.input.locked && this.input.lock();
       document.addEventListener('visibilitychange', () => document.hidden && this.live() && this.pause());
-      requestAnimationFrame(() => this.frame());
+      requestAnimationFrame((t) => this.frame(t));
     }
 
     live() {
@@ -343,6 +345,12 @@
     nextBall(wait = 1.25) {
       this.phase = 'wait';
       this.wait = wait;
+      // Sharpness only ever changes between balls.
+      if (this.nextQuality) {
+        this.R.quality = this.nextQuality;
+        this.nextQuality = 0;
+        this.gaps.length = 0;
+      }
       this.ball = null;
       this.path = this.res = this.hit = null;
       this.broken = null;
@@ -793,23 +801,52 @@
     }
 
     // ---- frame ------------------------------------------------------------------
-    frame() {
-      requestAnimationFrame(() => this.frame());
-      this.advance(performance.now());
+    frame(t) {
+      requestAnimationFrame((q) => this.frame(q));
+      // Keep time by the screen's own clock, so every frame is an even step. The
+      // mouse is read up to this very moment, which is a little later.
+      this.keepUp(t - this.last);
+      this.lead += (clamp(performance.now() - t, 0, 12) - this.lead) * 0.15;
+      this.advance(Math.max(t, this.last));
+    }
+
+    // On a machine that can't keep up with its screen, draw a little less finely
+    // rather than stutter. If that doesn't help, the cause is elsewhere: put it back.
+    keepUp(gap) {
+      if (gap <= 0 || gap > 200 || document.hidden || !this.live()) return;
+      const g = this.gaps;
+      g.push(gap);
+      if (g.length < 360) return;
+      const beat = g.slice().sort((a, b) => a - b)[36];
+      const missed = g.filter((x) => x > beat * 1.6).length / g.length;
+      g.length = 0;
+      const R = this.R;
+      if (this.trial) {
+        if (missed > this.trial.missed * 0.8) {
+          this.nextQuality = this.trial.from;
+          this.settled = true;
+        }
+        this.trial = null;
+      }
+      if (!this.settled && missed > 0.06 && R.quality > 0.7) {
+        this.trial = { missed, from: R.quality };
+        this.nextQuality = Math.max(0.7, R.quality * 0.9);
+      }
     }
 
     advance(now) {
       const gap = now - this.last;
       const dt = clamp(gap / 1000, 0, 0.05);
       this.time += dt;
-      const aspect = this.R.canvas.clientWidth / Math.max(1, this.R.canvas.clientHeight);
+      this.input.measure();
+      const aspect = this.input.w / this.input.h;
       if (aspect !== this.aspect) {
         this.aspect = aspect;
         this.setView();
       }
       if (this.live()) {
         const n = Math.max(1, Math.round(dt * 1000));
-        for (let i = 1; i <= n; i++) this.step(dt / n, now - dt * 1000 * (1 - i / n));
+        for (let i = 1; i <= n; i++) this.step(dt / n, now + this.lead - dt * 1000 * (1 - i / n));
         if (this.phase === 'play') this.play(dt);
         if (this.phase === 'dead') {
           this.deadT -= dt;
@@ -890,7 +927,6 @@
       cam.pitch += sh * Math.sin(this.time * 170);
       cam.yaw += sh * Math.cos(this.time * 143);
 
-      CK.drawSurrounds(R);
       if (this.broken) this.broken.t = this.gt - this.broken.t0;
       CK.drawStumps(R, P.STUMPS_Z, this.broken && !this.broken.far ? this.broken : null);
       CK.drawStumps(R, P.STUMPS_FAR, this.broken && this.broken.far ? this.broken : null);
@@ -938,7 +974,10 @@
         }
       }
       R.render(cam, this.time);
-      if (playing) {
+      // The little map only needs redrawing now and then, or while the ball is in play.
+      this.mapDue = (this.mapDue || 0) - dt;
+      if (playing && this.phase !== 'flight' && this.mapDue <= 0) {
+        this.mapDue = this.phase === 'play' ? 0.03 : 0.25;
         this.hud.radar({
           men: this.men, traces: this.traces, ballP: this.phase === 'play' ? this.ball.p : null,
           runnersZ: this.runners(), fieldLabel: this.field.label + ' field',

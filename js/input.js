@@ -9,6 +9,7 @@
   class Input {
     constructor(canvas) {
       this.canvas = canvas;
+      this.measure();
       this.sens = 1;
       this.x = canvas.clientWidth * 0.52;
       this.y = canvas.clientHeight * 0.8;
@@ -60,6 +61,12 @@
       if (this.samples.length > 600) this.samples.splice(0, 300);
     }
 
+    // Measured once a frame: asking the page for its size is slow.
+    measure() {
+      this.w = this.canvas.clientWidth || 1;
+      this.h = this.canvas.clientHeight || 1;
+    }
+
     // Cursor at time t, interpolated between samples, as -1..1 screen coords.
     at(t) {
       const s = this.samples;
@@ -76,7 +83,18 @@
         x += (b.x - a.x) * f;
         y += (b.y - a.y) * f;
       }
-      return [(x / this.canvas.clientWidth) * 2 - 1, 1 - (y / this.canvas.clientHeight) * 2];
+      // Most mice report less often than a fast screen redraws. Between reports, carry
+      // on the way it was going for a few milliseconds so the bat doesn't stutter.
+      const prev = s[i - 1];
+      if (!b && prev && t > a.t) {
+        const gap = a.t - prev.t;
+        if (gap > 0.5 && gap < 20 && t - a.t < 14) {
+          const f = Math.min(t - a.t, gap, 9) / gap;
+          x = clamp(x + (a.x - prev.x) * f, 0, this.w);
+          y = clamp(y + (a.y - prev.y) * f, 0, this.h);
+        }
+      }
+      return [(x / this.w) * 2 - 1, 1 - (y / this.h) * 2];
     }
 
     async lock() {

@@ -47,5 +47,6 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 
 `node test/sim.js` bats thousands of balls with simulated players to check the
 balance (add a level, e.g. `node test/sim.js test`, for one level only).
-`test/drive.js` is a console helper for playing exact shots in the browser.
+`test/drive.js` is a console helper for playing exact shots in the browser, and
+`test/perf.js` measures how smoothly it runs.
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

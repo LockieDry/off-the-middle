@@ -402,12 +402,13 @@
     R.add('cyl', M4.basis(V.mul(x, r * 1.02), V.mul(y, r * 0.2), V.mul(z, r * 1.02), V.mad(p, y, -r * 0.1)), [0.93, 0.88, 0.78], { list: 'plain' });
   };
 
+  // Sightscreens and trees: queued once, as part of the scenery.
   CK.drawSurrounds = function (R) {
     const z = P.BOUND.z - P.BOUND.b * 1.1;
-    R.block([0, 3.9, z], [17, 6.8, 0.3], [0.985, 0.985, 0.97], { list: 'plain', glow: 0.22 });
-    for (const x of [-7.4, 0, 7.4]) R.block([x, 0.3, z], [0.4, 0.6, 1.6], C.dark, { list: 'plain' });
+    R.block([0, 3.9, z], [17, 6.8, 0.3], [0.985, 0.985, 0.97], { list: 'scene', glow: 0.22 });
+    for (const x of [-7.4, 0, 7.4]) R.block([x, 0.3, z], [0.4, 0.6, 1.6], C.dark, { list: 'scene' });
     const back = P.BOUND.z + P.BOUND.b * 1.09;
-    R.block([0, 3.9, back], [17, 6.8, 0.3], [0.985, 0.985, 0.97], { list: 'plain', glow: 0.22 });
+    R.block([0, 3.9, back], [17, 6.8, 0.3], [0.985, 0.985, 0.97], { list: 'scene', glow: 0.22 });
     // Trees above the grass bank.
     for (let i = 0; i < 15; i++) {
       const a = (-34 - i * 5.1) * CK.DEG;
@@ -415,10 +416,10 @@
       const p = [Math.sin(a) * P.BOUND.a * k, 0, P.BOUND.z - Math.cos(a) * P.BOUND.b * k];
       const h = 13 + 4 * Math.sin(i * 7.3);
       const c = [0.17 + 0.05 * Math.sin(i * 3.1), 0.33 + 0.05 * Math.sin(i * 5.7), 0.15];
-      R.limb([p[0], 3, p[2]], [p[0], h * 0.7, p[2]], 0.45, [0.3, 0.23, 0.17], { list: 'plain' });
+      R.limb([p[0], 3, p[2]], [p[0], h * 0.7, p[2]], 0.45, [0.3, 0.23, 0.17], { list: 'scene' });
       for (let j = 0; j < 5; j++) {
         const q = [p[0] + 3 * Math.sin(j * 2.4 + i), h * 0.72 + 2.1 * Math.cos(j * 1.9 + i), p[2] + 3 * Math.cos(j * 2.4 + i)];
-        R.ball(q, [3.5, 3 + 0.5 * Math.sin(j + i), 3.5], c, { list: 'plain' });
+        R.ball(q, [3.5, 3 + 0.5 * Math.sin(j + i), 3.5], c, { list: 'scene' });
       }
     }
   };
