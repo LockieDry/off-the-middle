@@ -5,6 +5,20 @@ A cricket batting game where your mouse, or your finger on a phone, is the bat. 
 
 Play it at https://lockiedry.github.io/off-the-middle/
 
+## The idea
+
+Off the Middle is about the feeling of batting: watch the ball, get in line, and time
+it. Your mouse or finger is the bat, so every shot is your own coordination, never a
+button.
+
+It should be easy to hit the ball on day one and take a long time to get good. Shots
+should look and behave like real cricket. Bowlers try to work you out, and don't always
+land what they try. Captains move the field to stop you.
+
+It's made for friends to play on their phones: chase the top score at each level, or
+take one batter from the local club to five-day Tests for their country, picking up
+sponsors and match fees on the way.
+
 ## High scores
 
 Backyard is 5 overs and 3 wickets; every other level is a full innings of ten
