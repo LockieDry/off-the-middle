@@ -176,6 +176,12 @@
         this.saveScore();
       });
       $('back').addEventListener('click', () => this.toMenu());
+      document.querySelectorAll('[data-board]').forEach((el) => el.addEventListener('click', () => {
+        this.sixesBoard = el.dataset.board === 'sixes';
+        const small = !!el.closest('#menuBoard');
+        this.boardFor = null;
+        this.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10, small ? '' : this.inCareer ? this.career.name : this.opts.name);
+      }));
       $('cCountry').append(...['', ...CK.Career.COUNTRIES].map((x) => new Option(x || 'Choose one', x)));
       $('cName').value = this.opts.name;
       const joining = (on) => {
@@ -422,7 +428,7 @@
       this.input.unlock();
       this.hud.hint('');
       $('sumTotal').textContent = `${m.runs}${m.out ? '' : ' not out'}`;
-      $('sumNote').textContent = `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${result}.`;
+      $('sumNote').textContent = `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}. Make runs there to win your place back in ${C.stageName(c, was)}.` : this.selectors();
@@ -439,7 +445,7 @@
 
     // ---- leaderboards ---------------------------------------------------------
     get boardKey() {
-      return this.inCareer ? 'career' : this.opts.level;
+      return this.sixesBoard ? 'sixes' : this.inCareer ? 'career' : this.opts.level;
     }
 
     async loadBoard(box, n, mine) {
@@ -447,25 +453,33 @@
       const career = key === 'career';
       const small = box === $('menuBoard');
       if (small) this.boardFor = key;
-      if (career && !mine && this.career) mine = this.career.name;
-      box.querySelector('h2').textContent = career ? 'How everyone is going' : `${this.level.name} leaderboard`;
+      const sixes = key === 'sixes';
+      if (!mine) mine = this.inCareer ? this.career && this.career.name : sixes && this.opts.name;
+      box.querySelectorAll('[data-board]').forEach((el) => {
+        const on = (el.dataset.board === 'sixes') === sixes;
+        el.classList.toggle('on', on);
+        el.setAttribute('aria-pressed', on);
+        if (el.dataset.board === 'runs') el.textContent = this.inCareer ? 'Careers' : 'Runs';
+      });
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : career ? 'How everyone is going' : `${this.level.name} leaderboard`;
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
-        const rows = await (career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
+        const rows = await (sixes ? CK.Scores.sixes(n) : career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
         if (key !== this.boardKey) return;
-        note.textContent = rows.length ? '' : career ? 'No careers yet. Yours could be the first.' : 'No scores yet. Set the first one.';
+        note.textContent = rows.length ? '' : sixes ? 'None yet. Hit one in a high score innings or a career match.' : career ? 'No careers yet. Yours could be the first.' : 'No scores yet. Set the first one.';
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
           li.classList.toggle('career', career);
+          li.classList.toggle('six', sixes);
           li.classList.toggle('me', !!mineIs(r));
-          const off = career
+          const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name) : career
             ? `${CK.Career.STAGES[r.stage].name}, ${r.country}. ${plural(r.matches, 'match').replace('matchs', 'matches')}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}${r.hundreds ? `, ${plural(r.hundreds, 'hundred')}` : ''}`
             : `${r.balls} balls`;
-          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
+          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
             const el = document.createElement('span');
             el.className = cls;
             el.textContent = text;
@@ -500,6 +514,7 @@
         $('saveForm').hidden = true;
         note.textContent = place ? `Saved. ${name} is number ${place} on the ${this.level.name} leaderboard.` : 'Saved.';
         this.boardFor = null;
+        this.sixesBoard = false;
         this.loadBoard($('sumBoard'), 10, name);
       } catch (e) {
         if (n !== this.inn || this.phase !== 'summary') return;
@@ -581,6 +596,7 @@
       this.input.lock();
       this.screen(null);
       this.paused = false;
+      this.sixesBoard = false;
       this.bat = new CK.Bat(this.level);
       this.bat.rnd = this.rnd;
       this.traces = [];
@@ -595,7 +611,7 @@
       const short = this.opts.level === 'backyard';
       this.pauseNext = false;
       this.inn = {
-        runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, limit: ATTEMPT(this.opts.level), declared: false, over: [], recent: [], striker: 0, other: 1, next: 2,
+        runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, longest: 0, limit: ATTEMPT(this.opts.level), declared: false, over: [], recent: [], striker: 0, other: 1, next: 2,
         bats: (short ? XI.map(() => 'You') : XI).map((name) => ({ name, runs: 0, balls: 0, fours: 0, out: null })),
         bowls: CK.BOWLERS.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
         pair: [0, 1], spell: [0, 0], end: 0,
@@ -934,7 +950,8 @@
         if (res.type === 'four' || res.type === 'six') {
           const six = res.type === 'six';
           this.umpire = six ? 'six' : 'four';
-          return this.finish(six ? 6 : 4, six ? `Six, ${Math.round(CK.carry(this.hit.p, this.hit.out))} m` : 'Four', this.shotLine());
+          this.metres = six ? Math.round(CK.carry(this.hit.p, this.hit.out) * 10) / 10 : 0;
+          return this.finish(six ? 6 : 4, six ? `Six, ${Math.round(this.metres)} m` : 'Four', this.shotLine());
         }
         if (res.type === 'dead') return this.finish(run.done, 'No run', '');
         if (!this.held && tp < res.t + res.pickup) {
@@ -1035,6 +1052,7 @@
       bat.fours += four ? 1 : 0;
       n.fours += four ? 1 : 0;
       n.sixes += six ? 1 : 0;
+      if (six) n.longest = Math.max(n.longest, this.metres);
       // In the short game it is just you, always on strike.
       const solo = n.limit.balls < Infinity;
       bw.runs += runs;
@@ -1056,7 +1074,7 @@
         n.striker = n.next++;
       } else if (runs % 2 && !solo) [n.striker, n.other] = [n.other, n.striker];
       if (this.inCareer && !how) {
-        CK.Career.ball(this.match, runs, '', four, six);
+        CK.Career.ball(this.match, runs, '', four, six, this.metres);
         this.saveCareer();
       }
       const mile = [50, 100, 150, 200].find((m) => bat.runs >= m && bat.runs - runs < m);
@@ -1110,7 +1128,7 @@
       this.hud.hint('');
       const mine = record && best ? ' Your best yet.' : best ? ` Your best is ${best}.` : '';
       $('sumTotal').textContent = short ? `${n.runs} run${n.runs === 1 ? '' : 's'}` : n.declared ? `${n.runs} for ${n.wkts} declared` : `${n.runs} all out`;
-      $('sumNote').textContent = `${short ? `Off ${n.balls} ball${n.balls === 1 ? '' : 's'}` : `${Math.floor(n.balls / 6)}.${n.balls % 6} overs`} at ${this.level.name} level, with ${n.fours} four${n.fours === 1 ? '' : 's'} and ${n.sixes} six${n.sixes === 1 ? '' : 'es'}.${mine}`;
+      $('sumNote').textContent = `${short ? `Off ${n.balls} ball${n.balls === 1 ? '' : 's'}` : `${Math.floor(n.balls / 6)}.${n.balls % 6} overs`} at ${this.level.name} level, with ${n.fours} four${n.fours === 1 ? '' : 's'} and ${n.sixes} six${n.sixes === 1 ? '' : 'es'}${n.longest ? `, the longest ${n.longest.toFixed(1)} m` : ''}.${mine}`;
       $('sumTable').hidden = short;
       $('sumCard').innerHTML = short ? '' : n.bats.map((b, i) => (b.balls || b.out || i === n.other || i === n.striker ? `<tr><td>${b.name}</td><td>${b.out || 'not out'}</td><td>${b.runs}</td><td>${b.balls}</td></tr>` : '')).join('');
       $('saveForm').hidden = false;

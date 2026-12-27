@@ -91,11 +91,12 @@
     if (m.all % 6 === 0) m.strike = !m.strike; // the other end now
   }
 
-  C.ball = function (m, runs, how, four, six) {
+  C.ball = function (m, runs, how, four, six, metres) {
     m.balls++;
     m.runs += runs;
     m.fours += four ? 1 : 0;
     m.sixes += six ? 1 : 0;
+    if (six) m.longest = Math.max(m.longest || 0, metres || 0);
     if (how) m.out = how;
     bowled(m, runs, !!how);
     // Something has to happen before you face again.
@@ -162,7 +163,7 @@
     const result = tied ? `Match tied with ${m.against}`
       : m.target ? (won ? `Beat ${m.against} by ${by(10 - m.wkts, 'wicket')}` : `Lost to ${m.against} by ${by(m.theirs - m.team, 'run')}`)
       : won ? `Beat ${m.against} by ${by(m.team - m.theirs, 'run')}` : `Lost to ${m.against}, who passed your ${m.team}`;
-    c.log.push({ s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against });
+    c.log.push({ s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against, d: m.longest || 0 });
     c.live = null;
     return { m, won, result, move: C.review(c) };
   };

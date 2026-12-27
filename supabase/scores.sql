@@ -23,6 +23,8 @@ create table if not exists public.scores (
   sixes int not null default 0 check (sixes >= 0),
   created_at timestamptz not null default now()
 );
+-- How far the longest six of the innings went, in metres.
+alter table public.scores add column if not exists longest numeric(4, 1);
 create index if not exists scores_best on public.scores (level, runs desc, balls, created_at);
 
 alter table public.attempts enable row level security;
@@ -57,8 +59,15 @@ language sql stable security definer set search_path = '' as $$
   limit least(greatest(p_limit, 1), 100)
 $$;
 
+-- A distance only counts if a six was hit and the ball can really go that far.
+create or replace function public.six_length(p_longest numeric, p_sixes int) returns numeric
+language sql immutable set search_path = '' as $$
+  select case when p_sixes > 0 and p_longest between 40 and 130 then round(p_longest, 1) end
+$$;
+
+drop function if exists public.submit_score(uuid, text, int, int, int, int, int);
 create or replace function public.submit_score(
-  p_attempt uuid, p_name text, p_runs int, p_balls int, p_wickets int, p_fours int, p_sixes int
+  p_attempt uuid, p_name text, p_runs int, p_balls int, p_wickets int, p_fours int, p_sixes int, p_longest numeric default null
 ) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -86,12 +95,13 @@ begin
     raise exception 'That score does not add up';
   end if;
   update public.attempts set used = true where id = p_attempt;
-  insert into public.scores (name, level, runs, balls, fours, sixes)
-    values (who, a.level, p_runs, p_balls, p_fours, p_sixes);
+  insert into public.scores (name, level, runs, balls, fours, sixes, longest)
+    values (who, a.level, p_runs, p_balls, p_fours, p_sixes, public.six_length(p_longest, p_sixes));
   return (select l.place from public.leaderboard(a.level, 100) l where lower(l.name) = lower(who));
 end $$;
 
 revoke all on function public.start_attempt(text), public.leaderboard(text, int),
-  public.submit_score(uuid, text, int, int, int, int, int) from public;
+  public.submit_score(uuid, text, int, int, int, int, int, numeric) from public;
+revoke all on function public.six_length(numeric, int) from public, anon, authenticated;
 grant execute on function public.start_attempt(text), public.leaderboard(text, int),
-  public.submit_score(uuid, text, int, int, int, int, int) to anon, authenticated;
+  public.submit_score(uuid, text, int, int, int, int, int, numeric) to anon, authenticated;

@@ -14,7 +14,7 @@
     loadCareer: net(load),
     setPassword: net((id, p) => { rows.find((r) => r.id === id).pass = p; return true; }),
     retireCareer: net((id) => { Object.assign(rows.find((r) => r.id === id), { pass: null, retired: true }); return true; }),
-    saveMatch: net((id, n, i) => { const c = rows.find((r) => r.id === id); if (n === c.log.length + 1) c.log.push({ s: i.s, r: i.r, b: i.b, o: i.o ? 'out' : '', f: i.f, x: i.x, w: i.w }); }),
+    saveMatch: net((id, n, i) => { const c = rows.find((r) => r.id === id); if (n === c.log.length + 1) c.log.push({ s: i.s, r: i.r, b: i.b, o: i.o ? 'out' : '', f: i.f, x: i.x, w: i.w, d: i.d }); }),
     careers: net(() => []),
   });
 })();

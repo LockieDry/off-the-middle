@@ -101,7 +101,7 @@
         </div>
         <button id="play" class="go">Go out to bat</button>
         <p class="note" id="best"></p>
-        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><ol></ol><p class="note"></p></section>
+        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button></div><ol></ol><p class="note"></p></section>
         <div id="account" hidden>
           <button id="changePass" class="plain">Change password</button>
           <button id="leave" class="plain">Leave this career on this device</button>
@@ -168,7 +168,7 @@
       <div><input id="who" type="text" maxlength="16" spellcheck="false"><button id="saveBtn" class="go">Save score</button></div>
     </form>
     <p class="note" id="saveNote" role="status"></p>
-    <section class="leaders" id="sumBoard"><h2></h2><ol></ol><p class="note"></p></section>
+    <section class="leaders" id="sumBoard"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button></div><ol></ol><p class="note"></p></section>
     <table id="sumTable"><thead><tr><th>Batter</th><th></th><th>Runs</th><th>Balls</th></tr></thead><tbody id="sumCard"></tbody></table>
     <button id="again" class="go">Bat again</button>
     <button id="back" class="plain">Change settings</button>

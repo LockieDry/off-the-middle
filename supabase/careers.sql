@@ -29,6 +29,7 @@ create table if not exists public.career_innings (
   won boolean not null,
   primary key (career, match)
 );
+alter table public.career_innings add column if not exists longest numeric(4, 1); -- the longest six, in metres
 
 alter table public.careers enable row level security;
 alter table public.career_innings enable row level security;
@@ -55,8 +56,10 @@ begin
 end $$;
 
 -- Returns the level the player is at afterwards.
+drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean);
 create or replace function public.save_match(
-  p_career uuid, p_match int, p_runs int, p_balls int, p_out boolean, p_fours int, p_sixes int, p_won boolean
+  p_career uuid, p_match int, p_runs int, p_balls int, p_out boolean, p_fours int, p_sixes int, p_won boolean,
+  p_longest numeric default null
 ) returns int
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -90,7 +93,8 @@ begin
   if now() - c.created_at < faced * interval '2.5 seconds' then
     raise exception 'Too soon for that many balls';
   end if;
-  insert into public.career_innings values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won);
+  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won, longest)
+    values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won, public.six_length(p_longest, p_sixes));
   select sum(f.runs), count(*) into form, innings from (
     select i.runs from public.career_innings i where i.career = c.id and i.match > c.since order by i.match desc limit 5
   ) f;
@@ -128,9 +132,30 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke all on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean) from public;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric) from public;
 grant execute on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean) to anon, authenticated;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric) to anon, authenticated;
+
+-- The longest six each name has hit, at any level or in a career. `stage` is set for
+-- careers, `level` for high score innings.
+create or replace function public.longest_sixes(p_limit int default 10)
+returns table (place bigint, name text, metres numeric, level text, stage int)
+language sql stable security definer set search_path = '' as $$
+  with hits as (
+    select s.name, s.longest as metres, s.level, null::int as stage, s.created_at from public.scores s where s.longest is not null
+    union all
+    select c.name, i.longest, null, i.stage, c.created_at
+    from public.career_innings i join public.careers c on c.id = i.career where i.longest is not null
+  ), one as (
+    select distinct on (lower(h.name)) h.* from hits h order by lower(h.name), h.metres desc, h.created_at
+  )
+  select row_number() over (order by o.metres desc, o.created_at), o.name, o.metres, o.level, o.stage
+  from one o
+  order by 1
+  limit least(greatest(p_limit, 1), 100)
+$$;
+revoke all on function public.longest_sixes(int) from public;
+grant execute on function public.longest_sixes(int) to anon, authenticated;
 
 -- ---- passwords ------------------------------------------------------------------
 -- A name and password open a career on any phone or computer. Only a scrambled
