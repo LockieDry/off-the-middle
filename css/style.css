@@ -110,6 +110,18 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #saveForm .go { width: auto; margin: 0; padding: 8px 18px; font-size: 17px; }
 #saveBtn:disabled { opacity: .6; cursor: default; }
 #sumTable { margin-top: 14px; }
+#newCareer { margin-top: 14px; }
+#cName, #cCountry { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+#cForm { margin: 0 0 10px; }
+#cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }
+#cTable thead th { color: var(--dim); }
+#cTable tr > :first-child { text-align: left; }
+#cTable tr.all { border-top: 1px solid rgba(240, 233, 210, .25); font-weight: 600; }
+#sumNews { margin: 0 0 16px; padding: 10px 14px; background: var(--board-2); border-radius: 4px; }
+#sumNews.up { background: var(--willow); color: var(--board); font-size: 19px; font-weight: 600; }
+#sumNews:empty { display: none; }
+.leaders li.career { grid-template-columns: 28px minmax(0, 1fr) auto; }
+.leaders li.career .off { grid-column: 2 / 4; text-align: left; }
 table { width: 100%; border-collapse: collapse; font-size: 15px; font-variant-numeric: tabular-nums; }
 th { text-align: left; font-weight: 400; color: var(--dim); }
 td, th { padding: 3px 0; }

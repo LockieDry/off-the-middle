@@ -46,9 +46,25 @@
       <div>
         <div class="row" role="group" aria-label="Mode">
           <button data-opt="mode" data-val="score">High score</button>
+          <button data-opt="mode" data-val="career">Career</button>
           <button data-opt="mode" data-val="nets">Nets</button>
         </div>
         <p class="note" id="modeNote"></p>
+        <div id="careerBox">
+          <form id="newCareer" autocomplete="off">
+            <div class="set"><label for="cName">Your name</label><input id="cName" type="text" maxlength="16" spellcheck="false"></div>
+            <div class="set"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
+            <button class="go">Start my career</button>
+            <p class="note" id="cNote" role="status"></p>
+          </form>
+          <div id="myCareer">
+            <h2 id="cStage"></h2>
+            <p id="cForm"></p>
+            <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
+            <p class="note" id="cMore"></p>
+          </div>
+        </div>
+        <div id="levelRow">
         <h2>Level</h2>
         <div class="row" role="group" aria-label="Level">
           <button data-opt="level" data-val="backyard">Backyard</button>
@@ -58,6 +74,7 @@
           <button data-opt="level" data-val="test">Test</button>
         </div>
         <p class="note" id="levelNote"></p>
+        </div>
         <div id="bowlerRow">
           <h2>Bowler</h2>
           <div class="row" role="group" aria-label="Bowler">
@@ -72,6 +89,7 @@
         <button id="play" class="go">Go out to bat</button>
         <p class="note" id="best"></p>
         <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><ol></ol><p class="note"></p></section>
+        <button id="retire" class="plain">Retire and start a new career</button>
       </div>
 
       <div>
@@ -120,6 +138,7 @@
   <div class="board small">
     <h1 id="sumTotal"></h1>
     <p class="lead" id="sumNote"></p>
+    <p id="sumNews"></p>
     <form id="saveForm" autocomplete="off">
       <label for="who">Name for the leaderboard</label>
       <div><input id="who" type="text" maxlength="16" spellcheck="false"><button id="saveBtn" class="go">Save score</button></div>
@@ -145,6 +164,7 @@
 <script src="js/audio.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/scores.js"></script>
+<script src="js/career.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

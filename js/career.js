@@ -1,0 +1,149 @@
+// Career mode: one batter, from the local club to Test cricket.
+//
+// You bat once a match, until you are out or the overs run out. Your team mates bat
+// at the other end off screen, so there is a real score and a real result. The
+// selectors go on your last five innings at the level you are at.
+//
+// The log of innings is the only record; every statistic is worked out from it. The
+// promotion rule is repeated in supabase/careers.sql: change both together.
+(function (root) {
+  const CK = (root.CK = root.CK || {});
+  const { clamp } = CK;
+
+  // `need`: runs in the last five innings to be picked for the next level.
+  // `floor`: fewer than this in five innings and you are dropped.
+  // `balls`: the most you can face in an innings. `par`: an over from the others.
+  const STAGES = [
+    { name: 'Local club', level: 'village', need: 90, floor: 0, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
+    { name: 'District', level: 'club', need: 115, floor: 25, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
+    { name: 'State', level: 'state', need: 145, floor: 35, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
+    { name: 'Test', level: 'test', need: Infinity, floor: 45, balls: 120, rate: 3.5, wkt: 0.17, against: null },
+  ];
+  const COUNTRIES = ['Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland', 'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe'];
+  const MATES = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
+  const LAST = 5;
+
+  const C = { STAGES, COUNTRIES, LAST };
+
+  // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against }
+  C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], live: null, id: null, sent: 0 });
+
+  C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
+
+  // Innings the selectors are looking at: the latest ones since you got to this level.
+  C.form = (c) => c.log.slice(Math.max(c.since, c.log.length - LAST)).map((i) => i.r);
+
+  C.stats = function (list) {
+    const t = { matches: list.length, outs: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, ducks: 0, wins: 0, best: 0, bestOut: true };
+    for (const i of list) {
+      t.outs += i.o ? 1 : 0;
+      t.runs += i.r;
+      t.balls += i.b;
+      t.fours += i.f;
+      t.sixes += i.x;
+      t.wins += i.w ? 1 : 0;
+      t.hundreds += i.r >= 100 ? 1 : 0;
+      t.fifties += i.r >= 50 && i.r < 100 ? 1 : 0;
+      t.ducks += i.o && !i.r ? 1 : 0;
+      if (i.r > t.best || (i.r === t.best && !i.o)) {
+        t.best = i.r;
+        t.bestOut = !!i.o;
+      }
+    }
+    t.average = t.outs ? t.runs / t.outs : null;
+    t.rate = t.balls ? (100 * t.runs) / t.balls : null;
+    return t;
+  };
+
+  // ---- a match ------------------------------------------------------------------
+  const overOf = (st, rnd) => Math.max(0, Math.round(st.rate + rnd.gauss() * 2.4));
+
+  C.open = function (c, rnd) {
+    const st = STAGES[c.stage];
+    const against = rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
+    const wkts = rnd.pick([1, 2, 2, 2, 3]);
+    const over = 4 + 3 * wkts + Math.floor(rnd() * 5);
+    const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
+    const overs = (2 * st.balls) / 6;
+    let theirs = Math.round(clamp((over + overs * 0.95) * st.rate * (1 + 0.17 * rnd.gauss()), 45, 480));
+    // Batting second you know what you need; batting first they chase afterwards.
+    const target = rnd() < 0.5 ? Math.max(theirs + 1, team + 30) : 0;
+    if (target) theirs = target - 1;
+    return (c.live = {
+      stage: c.stage, against, team, wkts, start: [team, wkts], theirs,
+      target,
+      mate: MATES[wkts], next: wkts + 2,
+      runs: 0, balls: 0, fours: 0, sixes: 0, out: '',
+    });
+  };
+
+  C.ball = function (m, runs, how, four, six) {
+    m.balls++;
+    m.runs += runs;
+    m.team += runs;
+    m.fours += four ? 1 : 0;
+    m.sixes += six ? 1 : 0;
+    if (how) {
+      m.out = how;
+      m.wkts++;
+    }
+  };
+
+  // Your partner's over at the other end. Returns what happened, in a few words.
+  C.over = function (m, rnd) {
+    const st = STAGES[m.stage];
+    let got = overOf(st, rnd);
+    if (m.target) got = Math.min(got, m.target - m.team);
+    m.team += got;
+    if (m.target && m.team >= m.target) return `${m.mate} hits the winning runs`;
+    if (rnd() >= st.wkt) return got ? `${m.mate} takes ${got} from the next over` : 'A maiden at the other end';
+    const gone = m.mate;
+    m.wkts++;
+    if (m.wkts < 10) {
+      m.mate = MATES[Math.min(10, m.next)];
+      m.next++;
+      return `${gone} is out. ${m.mate} joins you`;
+    }
+    return `${gone} is out, and that's the innings`;
+  };
+
+  C.left = (m) => STAGES[m.stage].balls - m.balls;
+  C.ended = (m) => !!(m.out || m.wkts >= 10 || C.left(m) <= 0 || (m.target && m.team >= m.target));
+
+  // Play out the rest, enter it in the log, and see what the selectors think.
+  C.finish = function (c, rnd) {
+    const m = c.live;
+    const st = STAGES[m.stage];
+    let overs = Math.ceil((2 * C.left(m)) / 6);
+    while (overs-- > 0 && m.wkts < 10 && !(m.target && m.team >= m.target)) {
+      m.team += overOf(st, rnd);
+      if (rnd() < st.wkt) m.wkts++;
+    }
+    if (m.target) m.team = Math.min(m.team, m.target + 3);
+    const won = m.target ? m.team >= m.target : m.team > m.theirs;
+    const tied = m.team === m.theirs;
+    const by = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+    const result = tied ? `Match tied with ${m.against}`
+      : m.target ? (won ? `Beat ${m.against} by ${by(10 - m.wkts, 'wicket')}` : `Lost to ${m.against} by ${by(m.theirs - m.team, 'run')}`)
+      : won ? `Beat ${m.against} by ${by(m.team - m.theirs, 'run')}` : `Lost to ${m.against}, who passed your ${m.team}`;
+    c.log.push({ s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against });
+    c.live = null;
+    return { m, won, result, move: C.review(c) };
+  };
+
+  // 1 = picked for the next level, -1 = dropped, 0 = as you were.
+  C.review = function (c) {
+    const st = STAGES[c.stage];
+    const form = C.form(c);
+    const sum = form.reduce((a, b) => a + b, 0);
+    const move = sum >= st.need ? 1 : form.length >= LAST && sum < st.floor ? -1 : 0;
+    if (move) {
+      c.stage += move;
+      c.since = c.log.length;
+    }
+    return move;
+  };
+
+  CK.Career = C;
+  if (typeof module !== 'undefined') module.exports = CK;
+})(typeof window !== 'undefined' ? window : globalThis);

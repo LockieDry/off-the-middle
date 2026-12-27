@@ -2,6 +2,7 @@
 // the game is fair and cricket-like.
 //   node test/sim.js                 everything
 //   node test/sim.js physics         just the ball and bat tables
+//   WEAK=yorker node test/sim.js test swing   someone who can't play one kind of ball
 //   node test/sim.js test swing      one level and one intent (swing|loft|block|ramp)
 const load = (f) => require('../js/' + f);
 ['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding'].forEach(load);
@@ -27,8 +28,10 @@ if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
 
 // 2. A player: reads the ball with some error, then swings a straight-line flick
 // through where they think it will be, at the time they think it will arrive.
-function playBall(level, bowler, skill, rnd, intent) {
-  const ball = CK.planDelivery(bowler, { level, rnd, over: 10 });
+function playBall(level, bowler, skill, rnd, intent, book, count) {
+  const ball = CK.planDelivery(bowler, { level, rnd, over: 10, book });
+  count[ball.kind] = (count[ball.kind] || 0) + 1;
+  if (ball.kind === process.env.WEAK) skill = { ...skill, line: skill.line * 3, time: skill.time * 2 };
   const bat = new CK.Bat(level);
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
@@ -39,7 +42,7 @@ function playBall(level, bowler, skill, rnd, intent) {
   bat.foot = bat.footTarget;
   bat.watch(ball, 0);
   const at = CK.deliveryAt(ball, bat.planeZ);
-  if (!at) return { r: 'left' };
+  if (!at) return { kind: ball.kind, r: 'left' };
   const tx = at.p[0] + rnd.gauss() * skill.line;
   const ty = Math.max(0.08, at.p[1] + rnd.gauss() * skill.line * 1.2);
   const tt = at.t + (rnd.gauss() * skill.time + (skill.lag || 0)) / 1000;
@@ -86,14 +89,14 @@ function playBall(level, bowler, skill, rnd, intent) {
     if (hit) break;
     if (bat.done && !pad && b.p[2] > bat.planeZ + 0.12) {
       const part = CK.hitsBody(bat, b.p);
-      if (part) { pad = part; const l = part === 'pad' && CK.lbw(b, true); return { r: l && l.out ? 'lbw' : 'pad' }; }
+      if (part) { pad = part; const l = part === 'pad' && CK.lbw(b, true); return { kind: ball.kind, r: l && l.out ? 'lbw' : 'pad' }; }
     }
   }
-  if (!hit) return { r: CK.hitsStumps(b.p[0], b.p[1]) ? 'bowled' : 'missed' };
+  if (!hit) return { kind: ball.kind, r: CK.hitsStumps(b.p[0], b.p[1]) ? 'bowled' : 'missed' };
   const path = CK.simulateHit(hit.p, hit.out);
   const res = CK.resolveShot(path, field, level, rnd);
   const runs = res.type === 'four' ? 4 : res.type === 'six' ? 6 : res.type === 'fielded' ? CK.safeRuns(res.back) : 0;
-  return { r: res.type, hit, runs, res };
+  return { kind: ball.kind, r: res.type, hit, runs, res };
 }
 
 const skills = {
@@ -112,12 +115,15 @@ if (levels.length) for (const intent of intents) {
       const rnd = CK.rng(7);
       const N = 2000;
       const edges = {};
+      const count = {};
+      const book = process.env.DULL ? null : [];
       const c = {};
       const kinds = {};
       let runs = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
-        const o = playBall(CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent);
+        const o = playBall(CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent, book, count);
+        if (book) book.push({ kind: o.kind, spin: !!CK.BOWLERS[i % 5].spin, threat: CK.threat({ out: /bowled|lbw|caught|playedon/.test(o.r), edge: o.hit && /edge|glove/.test(o.hit.kind), beaten: /missed|pad/.test(o.r), runs: o.runs }) });
         c[o.r] = (c[o.r] || 0) + 1;
         if (o.hit) kinds[o.hit.kind] = (kinds[o.hit.kind] || 0) + 1;
         runs += o.runs || 0;
@@ -134,6 +140,7 @@ if (levels.length) for (const intent of intents) {
           `${pct(outs, N)}      ${(runs / N).toFixed(2)}     ${pct(g('four'), N)}  ${(runs / Math.max(1, outs)).toFixed(0).padStart(3)}   ` +
           `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}`
       );
+      if (process.env.WEAK) console.log('          bowled: ' + Object.entries(count).sort().map(([k, n]) => `${k} ${pct(n, N)}`).join(', '));
       if (process.env.SPEED) console.log("   ", JSON.stringify(speeds.sort((a,b)=>a-b).filter((_,i)=>i%Math.ceil(speeds.length/9)===0)), JSON.stringify(who));
       if (process.env.EDGES) console.log('          edges: ' + Object.entries(edges).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => `${k} ${n}`).join(', '));
     }

@@ -14,6 +14,8 @@ leaderboard showing each name's best attempt.
 Scores live in a Supabase project. The rules, and the checks on what can be saved,
 are in `supabase/scores.sql`; the browser side is `js/scores.js`. To remove a score,
 delete its row from the `scores` table in the Supabase dashboard.
+Careers work the same way, with their rules in `supabase/careers.sql`. A career in
+progress is kept in the player's own browser.
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
 
@@ -42,7 +44,9 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How the batter's body turns and steps for each stroke | `drawBatter` in `js/figures.js` |
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
+| Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
 | Bowlers and what they bowl | `js/bowling.js` |
+| How bowlers work the batter out, and how often they miss | `mix()` in `js/bowling.js`, `wit` and `stray` in `LEVELS` |
 | How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |
 | Field settings, catching, running | `js/fielding.js` |
 | Camera positions | `VIEWS` in `js/game.js` |
@@ -53,5 +57,7 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `test/perf.js` measures how smoothly it runs.
 `node test/shots.js` lists the shot each mouse movement plays at each kind of ball,
 `node test/catches.js` how many catches are held by how hard they were,
-`node test/captain.js` how the field reacts to different batters, and
+`node test/captain.js` how the field reacts to different batters,
+`node test/yorkers.js` how often bowlers land what they try,
+`node test/career.js` how long it takes to get to Test cricket, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

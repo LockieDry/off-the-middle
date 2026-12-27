@@ -26,7 +26,52 @@
   CK.lineName = (x) =>
     x < -0.2 ? 'down leg' : x < -0.05 ? 'leg stump' : x < 0.07 ? 'middle' : x < 0.19 ? 'off stump' : x < 0.5 ? 'outside off' : 'wide of off';
 
-  // Pick a delivery. `state` = { level, over, ballsFaced, rnd }.
+  // ---- working the batter out ---------------------------------------------------
+  // `book` is what the bowlers have seen, oldest first: { kind, spin, threat }.
+  // How much trouble a ball caused: wickets most, then edges and misses; runs count
+  // against bowling it again.
+  CK.threat = ({ out, edge, beaten, runs }) => (out ? 5 : edge ? 2 : beaten ? 1.5 : 0) - 0.6 * (runs || 0);
+
+  // Each kind of ball starts from the bowler's usual mix and is nudged up or down.
+  // `level.wit` (0-1) is how good the bowlers are at this. Nothing is ever ruled out,
+  // so the next ball can't be guessed.
+  CK.mix = function (usual, bowler, { level, book, men }) {
+    const wit = level.wit || 0;
+    const w = { ...usual };
+    if (!wit || !book) return w;
+    const seen = book.filter((b) => b.spin === !!bowler.spin).slice(-40);
+    for (const k in w) {
+      let sum = 0;
+      let n = 3; // a few balls' worth of doubt
+      seen.forEach((b, i) => {
+        if (b.kind !== k) return;
+        const age = Math.pow(0.95, seen.length - 1 - i);
+        sum += age * b.threat;
+        n += age;
+      });
+      w[k] *= clamp(Math.exp((1.4 * wit * sum) / n), 0.45, 2.6);
+    }
+    const up = (k, by) => { if (w[k]) w[k] *= 1 + by * wit; };
+    // The set-up: a bouncer then one at the toes, or a few wide then one at the stumps.
+    const [a, b] = book.slice(-2).map((x) => x.kind);
+    if (b === 'bouncer') { up('yorker', 1.4); up('full straight', 0.6); }
+    if (/off|wide/.test(a) && /off|wide/.test(b)) { up('good straight', 0.8); up('full straight', 0.8); up('yorker', 0.5); }
+    // Someone is back on the rope for the cut or the hook: tempt them.
+    for (const m of men || []) {
+      if (Math.hypot(m.x, m.z) < 45 || Math.abs(m.z) > 32) continue;
+      if (m.x > 0) up('short wide', 0.5);
+      else { up('short body', 0.4); up('bouncer', 0.4); }
+    }
+    return w;
+  };
+
+  const choose = (w, rnd) => {
+    let r = rnd() * Object.values(w).reduce((a, b) => a + b, 0);
+    for (const k in w) if ((r -= w[k]) <= 0) return k;
+    return Object.keys(w)[0];
+  };
+
+  // Pick a delivery. `state` = { level, over, rnd, book, men }.
   CK.planDelivery = function (bowler, state) {
     const { level, rnd } = state;
     const age = clamp(1 - (state.over || 0) / 70, 0.4, 1);
@@ -34,50 +79,65 @@
     // Slower bowling at lower levels eases spinners less than quicks.
     const speed = (bowler.spin ? kph / Math.sqrt(level.pace) : kph) / 3.6;
     const spec = { rel: state.rel || [bowler.relX, bowler.relY, -17.35], speed, curve: 0, dip: 0, turn: 0 };
-    const err = rnd.gauss;
+    // Bowlers miss their mark, and the ambitious balls go wrong most.
+    const stray = level.stray || 1;
+    const err = () => rnd.gauss() * (0.6 + 0.4 * stray);
+    const wrong = (chance) => rnd() < Math.min(0.75, chance * stray);
     let label;
+    let kind;
 
     if (bowler.spin) {
-      const wrong = rnd() < (bowler.wrong || 0);
-      const s = bowler.spin * (wrong ? -1 : 1);
+      const googly = rnd() < (bowler.wrong || 0);
+      const s = bowler.spin * (googly ? -1 : 1);
       spec.turn = s * bowler.turn * DEG * level.move * rnd.range(0.55, 1.35);
       spec.curve = -s * bowler.drift * level.move * rnd.range(0.4, 1.2);
       spec.dip = bowler.dip * rnd.range(0.6, 1.2);
       spec.eb = 0.62;
       spec.mu = 0.2;
-      const r = rnd();
       // One in five is dragged down: rock back and cut or pull it.
-      const short = r > 0.8;
-      spec.lenZ = (r < 0.16 ? -1.6 : short ? -7.2 : -3.1) + err() * 0.45;
-      spec.lineX = (r < 0.16 ? 0.12 : short ? (rnd() < 0.5 ? 0.45 : 0.05) : bowler.spin < 0 ? 0.1 : 0.2) + err() * 0.14;
-      label = wrong ? 'googly' : bowler.spin < 0 ? 'off-break' : 'leg-break';
+      kind = choose(CK.mix({ full: 0.16, good: 0.64, 'short wide': 0.1, 'short body': 0.1 }, bowler, state), rnd);
+      spec.lenZ = { full: -1.6, good: -3.1 }[kind] ?? -7.2;
+      spec.lenZ += err() * 0.45;
+      spec.lineX = { full: 0.12, good: bowler.spin < 0 ? 0.1 : 0.2, 'short wide': 0.45, 'short body': 0.05 }[kind] + err() * 0.14;
+      label = googly ? 'googly' : bowler.spin < 0 ? 'off-break' : 'leg-break';
     } else {
-      const inward = rnd() < bowler.inswing;
+      const { bouncer, yorker, inswing } = bowler;
+      const rest = 0.8 - bouncer - yorker;
+      const straight = inswing + (1 - inswing) * 0.2;
+      kind = choose(CK.mix({
+        bouncer, yorker, 'short wide': 0.11, 'short body': 0.09,
+        'full off': rest * 0.3 * (1 - straight), 'full straight': rest * 0.3 * straight,
+        'good off': rest * 0.7 * (1 - straight), 'good straight': rest * 0.7 * straight,
+      }, bowler, state), rnd);
+      // The ones at the stumps are mostly the inswingers; outswing starts wider.
+      const inward = rnd() < (/off/.test(kind) ? 0 : /full|good/.test(kind) ? inswing / straight : inswing);
       // Inswing to a right-hander moves off -> leg (-x).
       spec.curve = (inward ? -1 : 1) * bowler.swing * age * level.move * rnd.range(0.3, 1.15);
       spec.turn = err() * bowler.seam * DEG * level.move;
       spec.eb = 0.55 + err() * 0.02;
-      const r = rnd();
-      if (r < bowler.bouncer) {
-        spec.lenZ = -9.6 + err() * 0.6;
+      if (kind === 'bouncer') {
+        // Dropped too far up, it only sits up at the hip.
+        const poor = wrong(0.18);
+        spec.lenZ = (poor ? -8 : -9.6) + err() * 0.6;
         spec.lineX = 0.02 + err() * 0.16;
-        label = 'bouncer';
-      } else if (r < bowler.bouncer + bowler.yorker) {
-        spec.lenZ = -0.5 + err() * 0.5;
-        spec.lineX = 0.04 + err() * 0.1;
+        label = poor ? 'bouncer that sat up' : 'bouncer';
+      } else if (kind === 'yorker') {
+        // The hardest ball to land: half a stride out and it is a full toss or a half-volley.
+        const poor = wrong(0.42);
+        spec.lenZ = poor ? (rnd() < 0.5 ? 1.9 : -2.5) + err() * 0.4 : -0.85 + err() * 0.2;
+        spec.lineX = 0.04 + err() * (poor ? 0.17 : 0.1);
         spec.speed *= 1.01;
-        label = 'yorker';
-      } else if (r < bowler.bouncer + bowler.yorker + 0.2) {
+        label = poor ? 'missed yorker' : 'yorker';
+      } else if (/short/.test(kind)) {
         // Back of a length: with width it is there to cut, at the body to pull.
         spec.lenZ = -7.9 + err() * 0.5;
-        spec.lineX = (rnd() < 0.55 ? 0.46 : 0.02) + err() * 0.1;
+        spec.lineX = (kind === 'short wide' ? 0.46 : 0.02) + err() * 0.1;
         spec.curve *= 0.4;
         label = 'short ball';
       } else {
-        const full = rnd() < 0.3;
+        const full = /full/.test(kind);
         spec.lenZ = (full ? -3.2 : -5.9) + err() * (full ? 0.55 : 0.9);
-        const plan = rnd();
-        spec.lineX = (inward ? 0.1 : plan < 0.65 ? 0.26 : plan < 0.85 ? 0.08 : 0.5) + err() * 0.11;
+        spec.lineX = (/off/.test(kind) ? (rnd() < 0.81 ? 0.26 : 0.5) : inward ? 0.1 : 0.08) + err() * 0.11;
         label = Math.abs(spec.curve) > 0.13 ? (inward ? 'inswinger' : 'outswinger') : 'seamer';
       }
       // The ball climbs less from slower bowling, so lift it a touch.
@@ -85,9 +145,10 @@
     }
     if (level.gentle) {
       // Pitched up on off stump: something to hit every ball.
-      const short = rnd() < 0.28;
+      kind = choose(CK.mix({ good: 0.72, 'short wide': 0.14, 'short body': 0.14 }, bowler, state), rnd);
+      const short = /short/.test(kind);
       spec.lenZ = (short ? -8 : -4.3) + err() * 0.5;
-      spec.lineX = (short ? (rnd() < 0.5 ? 0.42 : 0.02) : 0.14) + err() * 0.09;
+      spec.lineX = ({ 'short wide': 0.42, 'short body': 0.02 }[kind] ?? 0.14) + err() * 0.09;
       if (short) label = bowler.spin ? 'long hop' : 'short ball';
       else if (!bowler.spin) label = 'seamer';
     }
@@ -95,6 +156,7 @@
     const ball = CK.aimDelivery(spec);
     ball.kph = Math.round(speed * 3.6);
     ball.label = label;
+    ball.kind = kind;
     ball.lenZ = spec.lenZ;
     return ball;
   };
