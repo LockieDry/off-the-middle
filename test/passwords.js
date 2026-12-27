@@ -1,0 +1,20 @@
+// Browser helper: a pretend database, so careers can be tried without the real one.
+// Same answers as supabase/careers.sql. Set fake.down = true to go offline.
+(() => {
+  const rows = [];
+  const refuse = (m) => { throw Object.assign(new Error(m), { refused: true }); };
+  const net = (f) => async (...a) => { await null; if (fake.down) throw new Error('offline'); return f(...a); };
+  const load = (id) => { const c = rows.find((r) => r.id === id); return c && JSON.parse(JSON.stringify({ id, name: c.name, country: c.country, pass: !!c.pass, log: c.log })); };
+  window.fake = { rows, down: false };
+  const add = (name, country, pass) => { rows.push({ id: 'id' + rows.length, name, country, pass, log: [] }); return rows[rows.length - 1].id; };
+  Object.assign(CK.Scores, {
+    startCareer: net((c) => add(c.name, c.country, null)),
+    openCareer: net((n, c, p) => (rows.some((r) => r.name.toLowerCase() === n.toLowerCase() && !r.retired && (r.pass || r.log.length)) ? refuse('That name already has a career') : add(n, c, p))),
+    joinCareer: net((n, p) => { const c = rows.find((r) => r.name.toLowerCase() === n.toLowerCase() && r.pass === p); return c ? { career: load(c.id) } : { error: "That name and password don't match a career" }; }),
+    loadCareer: net(load),
+    setPassword: net((id, p) => { rows.find((r) => r.id === id).pass = p; return true; }),
+    retireCareer: net((id) => { Object.assign(rows.find((r) => r.id === id), { pass: null, retired: true }); return true; }),
+    saveMatch: net((id, n, i) => { const c = rows.find((r) => r.id === id); if (n === c.log.length + 1) c.log.push({ s: i.s, r: i.r, b: i.b, o: i.o ? 'out' : '', f: i.f, x: i.x, w: i.w }); }),
+    careers: net(() => []),
+  });
+})();

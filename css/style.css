@@ -112,8 +112,13 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #saveBtn:disabled { opacity: .6; cursor: default; }
 #sumTable { margin-top: 14px; }
 #newCareer { margin-top: 14px; }
-#cName, #cCountry { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+#cName, #cCountry, #cPass, #newPass { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
 #cForm { margin: 0 0 10px; }
+#passForm { margin-top: 14px; padding: 12px 14px; background: var(--board-2); border-radius: 4px; font-size: 15px; }
+#passForm div { display: flex; gap: 8px; margin-top: 8px; }
+#passForm input { flex: 1; min-width: 0; font-size: 16px; }
+#passForm button { background: var(--red); min-height: 40px; }
+#passNote:empty, #cNote:empty, #cMore:empty { display: none; }
 #cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }
 #cTable thead th { color: var(--dim); }
 #cTable tr > :first-child { text-align: left; }
@@ -130,7 +135,7 @@ td:nth-child(2) { color: var(--dim); }
 td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 #fatal { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); padding: 14px 20px; background: var(--red); border-radius: 4px; }
 
-#pauseBtn { display: none; position: absolute; width: 44px; height: 44px; padding: 0; align-items: center; justify-content: center; background: rgba(18, 38, 29, .92); border: 1px solid rgba(240, 233, 210, .16); }
+#pauseBtn { display: none; position: absolute; top: 16px; right: 172px; width: 44px; height: 44px; padding: 0; align-items: center; justify-content: center; background: rgba(18, 38, 29, .92); border: 1px solid rgba(240, 233, 210, .16); }
 .touch.playing #pauseBtn { display: flex; pointer-events: auto; }
 .touch .set button, .touch .row button { min-height: 44px; }
 

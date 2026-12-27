@@ -52,10 +52,16 @@
         </div>
         <p class="note" id="modeNote"></p>
         <div id="careerBox">
-          <form id="newCareer" autocomplete="off">
-            <div class="set"><label for="cName">Your name</label><input id="cName" type="text" maxlength="16" spellcheck="false"></div>
-            <div class="set"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
-            <button class="go">Start my career</button>
+          <form id="newCareer">
+            <div class="row" role="group" aria-label="New career or carry one on">
+              <button type="button" id="cNew" class="on" aria-pressed="true">New career</button>
+              <button type="button" id="cJoin" aria-pressed="false">Carry on a career</button>
+            </div>
+            <div class="set"><label for="cName">Your name</label><input id="cName" type="text" maxlength="16" spellcheck="false" autocomplete="username"></div>
+            <div class="set" id="countryRow"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
+            <div class="set"><label for="cPass">Password</label><input id="cPass" type="password" maxlength="40" autocomplete="new-password"></div>
+            <p class="note" id="cHelp"></p>
+            <button class="go" id="cGo">Start my career</button>
             <p class="note" id="cNote" role="status"></p>
           </form>
           <div id="myCareer">
@@ -63,6 +69,12 @@
             <p id="cForm"></p>
             <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
             <p class="note" id="cMore"></p>
+            <form id="passForm">
+              <label for="newPass" id="passWhy"></label>
+              <input id="passUser" type="text" autocomplete="username" hidden>
+              <div><input id="newPass" type="password" maxlength="40" autocomplete="new-password"><button id="passBtn">Save</button></div>
+            </form>
+            <p class="note" id="passNote" role="status"></p>
           </div>
         </div>
         <div id="levelRow">
@@ -90,6 +102,10 @@
         <button id="play" class="go">Go out to bat</button>
         <p class="note" id="best"></p>
         <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><ol></ol><p class="note"></p></section>
+        <div id="account" hidden>
+          <button id="changePass" class="plain">Change password</button>
+          <button id="leave" class="plain">Leave this career on this device</button>
+        </div>
         <button id="retire" class="plain">Retire and start a new career</button>
       </div>
 

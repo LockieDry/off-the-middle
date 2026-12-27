@@ -131,3 +131,121 @@ revoke all on function public.start_career(text, text), public.career_board(int)
   public.save_match(uuid, int, int, int, boolean, int, int, boolean) from public;
 grant execute on function public.start_career(text, text), public.career_board(int),
   public.save_match(uuid, int, int, int, boolean, int, int, boolean) to anon, authenticated;
+
+-- ---- passwords ------------------------------------------------------------------
+-- A name and password open a career on any phone or computer. Only a scrambled
+-- (bcrypt) copy of the password is kept, so nobody can read it back. To reset one for
+-- someone: update public.careers set pass = null where id = '...', then have them set
+-- a new one in a browser that still has the career, or set it here:
+--   pass = extensions.crypt('new password', extensions.gen_salt('bf', 8))
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+
+alter table public.careers add column if not exists pass text;
+alter table public.careers add column if not exists retired boolean not null default false;
+-- A name with a password belongs to one career.
+create unique index if not exists careers_login on public.careers (lower(name)) where pass is not null;
+
+-- Wrong passwords, so guessing can be slowed down.
+create table if not exists public.career_misses (
+  name text not null,
+  at timestamptz not null default now()
+);
+create index if not exists career_misses_at on public.career_misses (at);
+alter table public.career_misses enable row level security;
+revoke all on public.career_misses from anon, authenticated;
+
+create or replace function public.career_name(p_name text) returns text
+language sql immutable set search_path = '' as $$
+  select trim(regexp_replace(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'), '\s+', ' ', 'g'))
+$$;
+
+create or replace function public.career_hash(p_password text) returns text
+language plpgsql volatile set search_path = '' as $$
+begin
+  if p_password is null or char_length(p_password) not between 6 and 40 then
+    raise exception 'Passwords need 6 to 40 characters';
+  end if;
+  return extensions.crypt(p_password, extensions.gen_salt('bf', 8));
+end $$;
+
+-- Everything a browser needs to carry a career on. The id is only given to someone who
+-- has it already or knows the password.
+create or replace function public.load_career(p_career uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'log', coalesce((
+    select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
+      'f', i.fours, 'x', i.sixes, 'w', i.won) order by i.match)
+    from public.career_innings i where i.career = c.id), '[]'::json))
+  from public.careers c where c.id = p_career
+$$;
+
+-- Start a career with a password.
+create or replace function public.open_career(p_name text, p_country text, p_password text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  who text := public.career_name(p_name);
+  scrambled text := public.career_hash(p_password);
+  new_id uuid;
+begin
+  perform pg_advisory_xact_lock(hashtext(lower(who)));
+  if exists (select 1 from public.careers c where lower(c.name) = lower(who) and not c.retired and (c.pass is not null or c.matches > 0)) then
+    raise exception 'That name already has a career. If it is yours, carry it on with your password. If not, pick another name';
+  end if;
+  new_id := public.start_career(who, p_country);
+  update public.careers set pass = scrambled where id = new_id;
+  return new_id;
+end $$;
+
+-- Set or change the password, from a browser that already has the career.
+create or replace function public.set_career_password(p_career uuid, p_password text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  c public.careers;
+  scrambled text := public.career_hash(p_password);
+begin
+  select * into c from public.careers where id = p_career and not retired;
+  if not found then
+    raise exception 'No such career';
+  end if;
+  perform pg_advisory_xact_lock(hashtext(lower(c.name)));
+  if exists (select 1 from public.careers o where lower(o.name) = lower(c.name) and o.id <> c.id and o.pass is not null) then
+    raise exception 'Another career with this name already has a password';
+  end if;
+  update public.careers set pass = scrambled where id = c.id;
+  return true;
+end $$;
+
+-- Name and password in, career out. A wrong guess is an answer, not an error: an
+-- error would undo the note that a guess was made.
+create or replace function public.join_career(p_name text, p_password text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  who text := lower(left(public.career_name(p_name), 16));
+  c public.careers;
+begin
+  perform pg_advisory_xact_lock(hashtext(who));
+  delete from public.career_misses where at < now() - interval '1 day';
+  if (select count(*) from public.career_misses m where m.name = who and m.at > now() - interval '15 minutes') >= 10
+    or (select count(*) from public.career_misses m where m.at > now() - interval '1 minute') >= 60 then
+    return json_build_object('error', 'Too many wrong passwords. Try again in 15 minutes');
+  end if;
+  select * into c from public.careers where lower(name) = who and pass is not null;
+  if c.id is null or char_length(coalesce(p_password, '')) > 40 or c.pass <> extensions.crypt(coalesce(p_password, ''), c.pass) then
+    insert into public.career_misses (name) values (who);
+    return json_build_object('error', 'That name and password don''t match a career');
+  end if;
+  return json_build_object('career', public.load_career(c.id));
+end $$;
+
+-- The record stays on the leaderboard, and the name is free for a new career.
+create or replace function public.retire_career(p_career uuid) returns boolean
+language sql security definer set search_path = '' as $$
+  update public.careers set pass = null, retired = true where id = p_career returning true
+$$;
+
+revoke all on function public.career_name(text), public.career_hash(text) from public, anon, authenticated;
+revoke all on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),
+  public.join_career(text, text), public.retire_career(uuid) from public;
+grant execute on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),
+  public.join_career(text, text), public.retire_career(uuid) to anon, authenticated;

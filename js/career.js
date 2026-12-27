@@ -180,6 +180,41 @@
     return move;
   };
 
+  // ---- the same career on two devices ---------------------------------------------
+  const same = (a, b) => a.r === b.r && a.b === b.b && a.f === b.f && a.x === b.x && !a.o === !b.o && !!a.w === !!b.w;
+
+  // Bring in what the database has. Matches played elsewhere come first, then any
+  // played here that haven't been sent. Returns true if anything changed.
+  C.merge = function (c, saved) {
+    c.id = saved.id;
+    c.pass = !!saved.pass;
+    if (saved.log.length <= c.sent) return false;
+    const extra = saved.log.slice(c.sent);
+    const mine = c.log.slice(c.sent);
+    // A match can have arrived although the answer never came back: don't add it twice.
+    let k = 0;
+    while (k < mine.length && k < extra.length && same(mine[k], extra[k])) k++;
+    const fresh = extra.length > k;
+    const log = [...c.log.slice(0, c.sent + k), ...extra.slice(k), ...mine.slice(k)];
+    c.sent = saved.log.length;
+    if (!fresh) return false;
+    // Work the level out again from the start.
+    c.log = [];
+    c.stage = c.since = 0;
+    for (const i of log) {
+      c.log.push({ ...i, s: c.stage });
+      C.review(c);
+    }
+    if (c.live && c.live.stage !== c.stage) c.live = null;
+    return true;
+  };
+
+  C.fromSaved = function (saved) {
+    const c = C.create(saved.name, saved.country);
+    C.merge(c, saved);
+    return c;
+  };
+
   CK.Career = C;
   if (typeof module !== 'undefined') module.exports = CK;
 })(typeof window !== 'undefined' ? window : globalThis);

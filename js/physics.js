@@ -186,6 +186,13 @@
     return { pts, end, firstBounce, T: pts[pts.length - 1].t };
   };
 
+  // How far a hit would carry if nothing got in its way, in metres along the ground.
+  CK.carry = function (p0, v0) {
+    const b = { p: p0.slice(), v: v0.slice() };
+    for (let t = 0; t < 14 && (b.p[1] > P.BALL_R || b.v[1] > 0); t += 0.01) CK.flightStep(b, 0.01);
+    return Math.hypot(b.p[0] - p0[0], b.p[2] - p0[2]);
+  };
+
   CK.pathAt = function (path, t) {
     const i = clamp(t / 0.01, 0, path.pts.length - 1);
     const a = path.pts[Math.floor(i)];

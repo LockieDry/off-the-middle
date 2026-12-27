@@ -16,6 +16,30 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   C.ball(m, runs, '');
   if (m.strike !== want) throw new Error(`strike wrong after ${runs} off ball ${before + 1}`);
 }
+// Two devices, one career: nothing lost, nothing twice, and the same level as the database.
+{
+  const inn = (r, i) => ({ r, b: 20 + i, o: 'out', f: 1, x: 0, w: true, v: 'x' });
+  const saved = (log) => ({ id: 'a', name: 'x', country: 'India', pass: true, log: log.map((l) => ({ ...l, v: undefined })) });
+  const runs = (c) => c.log.map((l) => l.r).join();
+  const all = [30, 25, 40, 10, 12, 60, 44].map(inn);
+  const check = (what, ok) => {
+    if (!ok) throw new Error(`two devices: ${what}`);
+  };
+  const c = C.fromSaved(saved(all));
+  check('opens', runs(c) === '30,25,40,10,12,60,44' && c.sent === 7 && c.stage === 2);
+  const b = C.fromSaved(saved(all.slice(0, 2)));
+  b.log.push(inn(99, 0));
+  C.merge(b, saved(all.slice(0, 3)));
+  check('keeps both', runs(b) === '30,25,40,99' && b.sent === 3);
+  const d = C.fromSaved(saved(all.slice(0, 2)));
+  d.log.push(all[2]);
+  check('no repeats', !C.merge(d, saved(all.slice(0, 3))) && runs(d) === '30,25,40' && d.sent === 3);
+  check('nothing new', !C.merge(d, saved(all.slice(0, 3))));
+  const e = C.fromSaved(saved(all.slice(0, 2)));
+  C.open(e, CK.rng(1));
+  C.merge(e, saved(all.slice(0, 3)));
+  check('live match from an old level is dropped', e.stage === 1 && !e.live);
+}
 for (const who in WHO) {
   const reach = [], peak = [0, 0, 0, 0], end = [0, 0, 0, 0];
   const at = [[], [], [], []];

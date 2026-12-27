@@ -122,12 +122,14 @@ if (levels.length) for (const intent of intents) {
       const book = process.env.DULL ? null : [];
       const c = {};
       const kinds = {};
+      const carries = [];
       let runs = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
         const o = playBall(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent, book, count);
         if (book) book.push({ kind: o.kind, spin: !!CK.BOWLERS[i % 5].spin, threat: CK.threat({ out: /bowled|lbw|caught|playedon/.test(o.r), edge: o.hit && /edge|glove/.test(o.hit.kind), beaten: /missed|pad/.test(o.r), runs: o.runs }) });
         c[o.r] = (c[o.r] || 0) + 1;
+        if (o.r === 'six') carries.push(CK.carry(o.hit.p, o.hit.out));
         if (o.hit) kinds[o.hit.kind] = (kinds[o.hit.kind] || 0) + 1;
         runs += o.runs || 0;
         if (o.hit) { speeds.push(Math.round(o.hit.speed * 3.6)); const w = o.res.type + ":" + (o.res.man ? o.res.man.name : ""); who[w] = (who[w] || 0) + 1; }
@@ -144,6 +146,8 @@ if (levels.length) for (const intent of intents) {
           `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}`
       );
       if (process.env.WEAK) console.log('          bowled: ' + Object.entries(count).sort().map(([k, n]) => `${k} ${pct(n, N)}`).join(', '));
+      carries.sort((a, b) => a - b);
+      if (process.env.SIXES && carries.length) console.log(`          sixes: ${[0, 0.5, 0.95, 0.999].map((q) => Math.round(carries[Math.floor(q * carries.length)])).join(' / ')} m (shortest / typical / 1 in 20 / longest)`);
       if (process.env.SPEED) console.log("   ", JSON.stringify(speeds.sort((a,b)=>a-b).filter((_,i)=>i%Math.ceil(speeds.length/9)===0)), JSON.stringify(who));
       if (process.env.EDGES) console.log('          edges: ' + Object.entries(edges).sort((a, b) => b[1] - a[1]).slice(0, 9).map(([k, n]) => `${k} ${n}`).join(', '));
     }

@@ -14,7 +14,9 @@ leaderboard showing each name's best attempt.
 Scores live in a Supabase project. The rules, and the checks on what can be saved,
 are in `supabase/scores.sql`; the browser side is `js/scores.js`. To remove a score,
 delete its row from the `scores` table in the Supabase dashboard.
-Careers work the same way, with their rules in `supabase/careers.sql`. A career in
+Careers work the same way, with their rules in `supabase/careers.sql`. A name and
+password open a career on any device; only a scrambled copy of the password is kept,
+and the file says how to reset a forgotten one. A career in
 progress is kept in the player's own browser.
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
@@ -62,5 +64,7 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `node test/captain.js` how the field reacts to different batters,
 `test/finger.js` plays with real touch events in the browser,
 `node test/yorkers.js` how often bowlers land what they try,
-`node test/career.js` how long it takes to get to Test cricket, and
+`node test/career.js` how long it takes to get to Test cricket (and that one career
+on two devices stays in step), `test/passwords.js` is a pretend database for trying
+career passwords in the browser, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

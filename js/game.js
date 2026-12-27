@@ -132,6 +132,7 @@
         }[this.opts.level];
         $('levelRow').hidden = this.inCareer;
         this.showCareer();
+        if (this.inCareer) this.sendCareer();
         const b = !this.inCareer && this.opts.top[this.opts.level];
         $('best').textContent = b ? `Your best at this level: ${b}` : '';
         $('modeNote').textContent = {
@@ -177,29 +178,75 @@
       $('back').addEventListener('click', () => this.toMenu());
       $('cCountry').append(...['', ...CK.Career.COUNTRIES].map((x) => new Option(x || 'Choose one', x)));
       $('cName').value = this.opts.name;
+      const joining = (on) => {
+        this.joining = on;
+        for (const [id, me] of [['cNew', !on], ['cJoin', on]]) {
+          $(id).classList.toggle('on', me);
+          $(id).setAttribute('aria-pressed', me);
+        }
+        $('countryRow').hidden = on;
+        $('cPass').autocomplete = on ? 'current-password' : 'new-password';
+        $('cGo').textContent = on ? 'Carry on my career' : 'Start my career';
+        $('cHelp').textContent = on ? 'Use the name and password you set for your career.' : 'Your name and password open your career on any phone or computer. Pick a password you don\'t use anywhere else, at least 6 characters.';
+        $('cNote').textContent = '';
+      };
+      joining(false);
+      $('cNew').addEventListener('click', () => joining(false));
+      $('cJoin').addEventListener('click', () => joining(true));
       $('newCareer').addEventListener('submit', (e) => {
         e.preventDefault();
-        const name = $('cName').value.trim().replace(/\s+/g, ' ');
-        const country = $('cCountry').value;
-        $('cNote').textContent = !name ? 'Type a name first.' : !country ? 'Choose a country first.' : '';
-        if (!name || !country) return $(name ? 'cCountry' : 'cName').focus();
-        this.opts.name = name;
-        save();
-        this.career = CK.Career.create(name, country);
-        this.saveCareer();
-        this.sendCareer();
-        sync();
+        this.openCareer();
       });
-      // Two clicks, because there is no way back.
-      $('retire').addEventListener('click', () => {
-        if (!this.retiring) {
-          this.retiring = true;
-          $('retire').textContent = `Really end ${this.career.name}'s career? Click again to retire`;
-          return;
-        }
+      $('passForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.savePassword();
+      });
+      $('changePass').addEventListener('click', () => {
+        this.changing = !this.changing;
+        this.showCareer();
+        if (this.changing) $('newPass').focus();
+      });
+      // Two clicks each, because these put the career away.
+      const twice = (id, warn, go) => $(id).addEventListener('click', () => {
+        if (this.sure !== id) {
+          this.showCareer();
+          this.sure = id;
+          $(id).textContent = warn();
+        } else go();
+      });
+      const putAway = () => {
         this.career = null;
         this.saveCareer();
+        joining(false);
         sync();
+      };
+      twice('leave', () => (this.career.live ? 'The match you are in will be lost. Click again to leave' : 'You can come back with your name and password. Click again to leave'), async () => {
+        const c = this.career;
+        await this.sendCareer();
+        if (c !== this.career) return;
+        if (c.sent < c.log.length) {
+          this.showCareer();
+          $('passNote').textContent = 'Your last matches haven\'t been saved online yet. Check your connection and try again.';
+          return;
+        }
+        putAway();
+        joining(true);
+      });
+      twice('retire', () => `Really end ${this.career.name}'s career for good? Click again to retire`, async () => {
+        const c = this.career;
+        if (c.id) {
+          try {
+            await this.sendCareer();
+            await CK.Scores.retireCareer(c.id);
+          } catch (e) {
+            if (c.pass) {
+              this.showCareer();
+              $('passNote').textContent = 'Couldn\'t reach the database. Check your connection and try again.';
+              return;
+            }
+          }
+        }
+        if (c === this.career) putAway();
       });
       this.sync = sync;
       this.applyOpts();
@@ -214,24 +261,107 @@
       } catch (e) { /* storage blocked: the career lasts as long as the page */ }
     }
 
-    // Send any matches the leaderboard hasn't seen. If it can't be reached they wait
-    // for next time. Never holds the game up.
-    async sendCareer() {
+    // Start a career, or carry one on, with a name and password.
+    async openCareer() {
+      const say = (text, id) => {
+        $('cNote').textContent = text;
+        if (id) $(id).focus();
+      };
+      const name = $('cName').value.trim().replace(/\s+/g, ' ');
+      const country = $('cCountry').value;
+      const password = $('cPass').value;
+      const join = this.joining;
+      if (!name) return say('Type a name first.', 'cName');
+      if (!join && !country) return say('Choose a country first.', 'cCountry');
+      if (password.length < (join ? 1 : 6)) return say(join ? 'Type your password.' : 'Passwords need at least 6 characters.', 'cPass');
+      $('cGo').disabled = true;
+      say(join ? 'Finding your career…' : 'Starting your career…');
+      try {
+        let c;
+        if (join) {
+          const got = await CK.Scores.joinCareer(name, password);
+          if (!got.career) return say(got.error, 'cPass');
+          c = CK.Career.fromSaved(got.career);
+        } else {
+          c = CK.Career.create(name, country);
+          c.id = await CK.Scores.openCareer(name, country, password);
+          c.pass = true;
+        }
+        this.career = c;
+        this.opts.name = c.name;
+        this.save();
+        this.saveCareer();
+        $('cPass').value = '';
+        say('');
+        this.boardFor = null;
+        this.sync();
+      } catch (e) {
+        say(e.refused ? `${e.message}.` : "Can't reach the database right now. Check your connection and try again.");
+      } finally {
+        $('cGo').disabled = false;
+      }
+    }
+
+    async savePassword() {
       const c = this.career;
-      if (!c || this.sending) return;
-      this.sending = true;
+      const note = $('passNote');
+      const password = $('newPass').value;
+      if (password.length < 6) {
+        note.textContent = 'Passwords need at least 6 characters.';
+        return $('newPass').focus();
+      }
+      $('passBtn').disabled = true;
+      note.textContent = 'Saving…';
+      try {
+        await this.sendCareer();
+        if (!c.id) throw new Error('offline');
+        await CK.Scores.setPassword(c.id, password);
+        c.pass = true;
+        if (c !== this.career) return;
+        this.changing = false;
+        this.saveCareer();
+        this.showCareer();
+        note.textContent = `Saved. Open your career anywhere with the name ${c.name} and your password.`;
+      } catch (e) {
+        note.textContent = e.refused ? `${e.message}.` : "Can't reach the database right now. Check your connection and try again.";
+      } finally {
+        $('passBtn').disabled = false;
+      }
+    }
+
+    // Keep this device and the database in step: bring in matches played elsewhere, then
+    // send any it hasn't seen. If it can't be reached they wait for next time. Never
+    // holds the game up.
+    sendCareer() {
+      if (!this.career) return Promise.resolve();
+      if (!this.sending) this.sending = this.syncCareer().finally(() => (this.sending = null));
+      return this.sending;
+    }
+
+    async syncCareer() {
+      const c = this.career;
+      const keep = () => c === this.career && this.saveCareer();
+      // Never change a career in the middle of an innings.
+      const resting = () => this.phase === 'menu' || this.phase === 'summary';
       try {
         if (!c.id) {
           c.id = await CK.Scores.startCareer(c);
-          if (c === this.career) this.saveCareer();
+          keep();
         }
+        const saved = await CK.Scores.loadCareer(c.id);
+        if (saved && resting()) {
+          const changed = CK.Career.merge(c, saved);
+          keep();
+          if (c === this.career && this.phase === 'menu' && (changed || $('passForm').hidden !== (c.pass && !this.changing))) this.showCareer();
+        }
+        // Out of step and mid-innings: wait until the innings is over.
+        if (saved && saved.log.length > c.sent) return;
         while (c.sent < c.log.length) {
           await CK.Scores.saveMatch(c.id, c.sent + 1, c.log[c.sent]);
           c.sent++;
-          if (c === this.career) this.saveCareer();
+          keep();
         }
       } catch (e) { /* try again after the next match */ }
-      this.sending = false;
     }
 
     // What the selectors want, in a sentence or two.
@@ -251,12 +381,20 @@
       const C = CK.Career;
       const c = this.career;
       const on = this.inCareer;
-      this.retiring = false;
+      this.sure = null;
       $('careerBox').hidden = !on;
       $('newCareer').hidden = !!c;
       $('myCareer').hidden = !c;
       $('retire').hidden = !on || !c;
       $('retire').textContent = 'Retire and start a new career';
+      $('leave').textContent = 'Leave this career on this device';
+      $('changePass').textContent = this.changing ? 'Keep my password' : 'Change password';
+      $('account').hidden = !on || !c || !c.pass;
+      $('passNote').textContent = '';
+      $('newPass').value = '';
+      $('passForm').hidden = !c || (c.pass && !this.changing);
+      $('passUser').value = c ? c.name : '';
+      $('passWhy').textContent = this.changing ? 'New password, at least 6 characters.' : 'Set a password so you can carry this career on from any phone or computer. At least 6 characters, and not one you use anywhere else.';
       $('play').hidden = on && !c;
       $('play').textContent = !on ? 'Go out to bat' : c && c.live ? `Carry on batting, ${c.live.runs} not out` : 'Play the next match';
       if (!on || !c) return;
@@ -796,7 +934,7 @@
         if (res.type === 'four' || res.type === 'six') {
           const six = res.type === 'six';
           this.umpire = six ? 'six' : 'four';
-          return this.finish(six ? 6 : 4, six ? 'Six' : 'Four', this.shotLine());
+          return this.finish(six ? 6 : 4, six ? `Six, ${Math.round(CK.carry(this.hit.p, this.hit.out))} m` : 'Four', this.shotLine());
         }
         if (res.type === 'dead') return this.finish(run.done, 'No run', '');
         if (!this.held && tp < res.t + res.pickup) {
@@ -1043,7 +1181,7 @@
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
       else if (h && !this.autoFeet && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
       else if (h && h.ramp && h.middle < 0.6) card.tip = 'Get right behind the line to ramp it';
-      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5) card.tip = 'You got under it, so it went up';
+      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = 'You got under it, so it went up';
       this.hud.card(card);
     }
 
