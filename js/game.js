@@ -382,7 +382,7 @@
       this.batCam.pitch = v.pitch;
       // In tall, narrow windows widen the view so both sides of the wicket stay in shot.
       const aspect = this.aspect || 1.6;
-this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Math.max(0.5, aspect)));
+      this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Math.max(0.5, aspect)));
       const cam = this.batCam;
       if (this.input.touch && Math.min(this.input.w, this.input.h) < 600) {
         const near = PHONE[this.opts.view] || PHONE.keeper;
@@ -1314,7 +1314,7 @@ this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Ma
       // Keep well clear of a fielder coming for the ball, so it is plain who has it.
       const c = this.res && this.res.man && this.res.p;
       const near = c && !r.active && !r.done ? smooth(2, 1, Math.abs(c[0] - 1.6 * side)) * smooth(7, 4, Math.abs(c[2] + 17.6)) : 0;
-      const dodge = near * smooth(0, 0.45, this.tp) * (c && c[0] * side > 1.6 ? -1.5 : 1.5);
+      const dodge = near * smooth(0, 0.45, this.tp || 0) * (c && c[0] * side > 1.6 ? -1.5 : 1.5);
       return [[-0.9 * side * Math.min(1, r.p * 4 + (r.done ? 1 : 0)), -0.6 - 17 * f], [(1.6 + dodge) * side, -17.6 + 17 * f]];
     }
 
@@ -1419,8 +1419,9 @@ this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Ma
         });
       }
 
-      // Umpires, in white coats, and the batter at the other end.
-      const u = [-0.55, -21.6];
+      // Umpires, in white coats, and the batter at the other end. The bowler runs in on
+      // one side of the stumps, so the umpire always stands on the other.
+      const u = [this.bowler.arm > 0 ? -0.55 : 0.55, -21.6];
       let uh = null;
       if (this.phase === 'dead' && this.umpire === 'out' && this.gt - this.celebrate > 0.5) uh = [[u[0] - 0.1, 0.85, u[1] + 0.1], [u[0] - 0.22, 2.02, u[1] + 0.18]].reverse();
       else if (this.phase === 'dead' && this.umpire === 'six') uh = [[u[0] + 0.24, 2, u[1]], [u[0] - 0.24, 2, u[1]]];
