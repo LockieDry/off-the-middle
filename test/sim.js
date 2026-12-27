@@ -107,6 +107,9 @@ const skills = {
   decent: { line: 0.04, time: 24, feet: true },
   expert: { line: 0.018, time: 11, feet: true },
 };
+// FINGER=1 node test/sim.js: on a phone, where aim and timing are a third worse.
+const finger = !!process.env.FINGER;
+if (finger) for (const k in skills) Object.assign(skills[k], { line: skills[k].line * 1.33, time: skills[k].time * 1.33 });
 const pct = (n, d) => ((100 * n) / d).toFixed(0).padStart(3) + '%';
 if (levels.length) for (const intent of intents) {
   console.log(`\nIntent: ${intent}\nlevel     player   middle  edge  miss  out/ball  runs/ball  four  avg   how out`);
@@ -122,7 +125,7 @@ if (levels.length) for (const intent of intents) {
       let runs = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
-        const o = playBall(CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent, book, count);
+        const o = playBall(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], CK.BOWLERS[i % 5], skills[sk], rnd, intent, book, count);
         if (book) book.push({ kind: o.kind, spin: !!CK.BOWLERS[i % 5].spin, threat: CK.threat({ out: /bowled|lbw|caught|playedon/.test(o.r), edge: o.hit && /edge|glove/.test(o.hit.kind), beaten: /missed|pad/.test(o.r), runs: o.runs }) });
         c[o.r] = (c[o.r] || 0) + 1;
         if (o.hit) kinds[o.hit.kind] = (kinds[o.hit.kind] || 0) + 1;

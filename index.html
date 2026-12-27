@@ -2,9 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#12261d">
 <title>Off the Middle</title>
-<meta name="description" content="A cricket batting game where your mouse is the bat. Set the highest score at each level.">
+<meta name="description" content="A cricket batting game where your mouse or finger is the bat. Set the highest score at each level.">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -32,6 +33,7 @@
       <p id="cardTip"></p>
     </div>
   </section>
+  <button id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></button>
   <div id="call"><div id="callBig"></div><div id="callSmall"></div></div>
   <div id="hint"></div>
 </div>
@@ -39,8 +41,7 @@
 <main id="menu" class="screen on">
   <div class="board">
     <h1>Off the Middle</h1>
-    <p class="lead">Your mouse is the bat. Watch the ball, get in line, and swing through it.</p>
-    <p class="touch">You need a computer with a mouse or trackpad to play this.</p>
+    <p class="lead">Your <span class="mouse">mouse</span><span class="finger">finger</span> is the bat. Watch the ball, get in line, and swing through it.</p>
 
     <div class="cols">
       <div>
@@ -105,7 +106,14 @@
             <text x="276" y="99">Off side</text><text x="276" y="117" class="dim">cut, cover</text>
           </g>
         </svg>
-        <ul class="keys">
+        <ul class="keys finger">
+          <li>Slide a finger anywhere on the screen and the bat moves with it, so your thumb never covers the ball.</li>
+          <li>Keep the ring in line with the ball, then flick through it as the strip on the pitch lights up. Hold still to block.</li>
+          <li>Flick from the line of the ball to keep it on the ground. Drop below the ball and flick up to hit it in the air.</li>
+          <li>Short ball: flick right to cut it, left to pull it. Full ball: flick up to drive it.</li>
+          <li>Tap to hurry the bowler, or to take a run if running is your call.</li>
+        </ul>
+        <ul class="keys mouse">
           <li>Keep the ring in line with the ball, then flick through it as the strip on the pitch lights up. Hold still to block.</li>
           <li>Swing from the line of the ball to keep it on the ground. Drop below the ball and swing up to hit it in the air.</li>
           <li>Short ball: flick right to cut it, left to pull it. Go up as well to hit it over the field, or down as well to keep it down.</li>
@@ -114,11 +122,11 @@
           <li><kbd>Esc</kbd> pause <kbd>M</kbd> mute</li>
         </ul>
         <h2>Feel</h2>
-        <div class="set"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
+        <div class="set mouse"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
         <div class="set"><span>Running</span><span class="row" role="group" aria-label="Running"><button data-opt="running" data-val="auto">Automatic</button><button data-opt="running" data-val="manual">My call</button></span></div>
         <div class="set"><span>View</span><span class="row" role="group" aria-label="View"><button data-opt="view" data-val="keeper">Behind</button><button data-opt="view" data-val="helmet">Helmet</button></span></div>
         <div class="set"><span>Pitch markers</span><span class="row" role="group" aria-label="Pitch markers"><button data-opt="marker" data-val="true">On</button><button data-opt="marker" data-val="false">Off</button></span></div>
-        <div class="set"><label for="sens">Mouse speed</label><input id="sens" type="range" min="0.3" max="2.5" step="0.05"></div>
+        <div class="set"><label for="sens" id="sensName">Mouse speed</label><input id="sens" type="range" min="0.3" max="2.5" step="0.05"></div>
       </div>
     </div>
   </div>

@@ -1,7 +1,7 @@
 # Off the Middle
 
-A cricket batting game where the mouse is the bat. Open `index.html` in a browser
-(tested in Chrome). Nothing to install. You need a mouse or trackpad.
+A cricket batting game where your mouse, or your finger on a phone, is the bat. Open
+`index.html` in a browser (tested in Chrome and iPhone Safari). Nothing to install.
 
 Play it at https://lockiedry.github.io/off-the-middle/
 
@@ -49,7 +49,9 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How bowlers work the batter out, and how often they miss | `mix()` in `js/bowling.js`, `wit` and `stray` in `LEVELS` |
 | How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |
 | Field settings, catching, running | `js/fielding.js` |
-| Camera positions | `VIEWS` in `js/game.js` |
+| Camera positions | `VIEWS` in `js/game.js`, and `PHONE` for small touch screens |
+| Finger control, and the help it gets | `slide()` in `js/input.js`, `forTouch` in `js/batting.js` |
+| What shows on a phone | the end of `css/style.css` |
 
 `node test/sim.js` bats thousands of balls with simulated players to check the
 balance (add a level, e.g. `node test/sim.js test`, for one level only).
@@ -58,6 +60,7 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `node test/shots.js` lists the shot each mouse movement plays at each kind of ball,
 `node test/catches.js` how many catches are held by how hard they were,
 `node test/captain.js` how the field reacts to different batters,
+`test/finger.js` plays with real touch events in the browser,
 `node test/yorkers.js` how often bowlers land what they try,
 `node test/career.js` how long it takes to get to Test cricket, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

@@ -2,6 +2,10 @@
 // swing can't leave the window, with OS acceleration off where the browser
 // allows it. Every sample keeps its own timestamp so timing isn't limited to
 // the frame rate.
+//
+// On a phone the screen works like a trackpad: slide a finger anywhere and the bat
+// moves with it, so your thumb never covers the ball. Lift it and the bat goes back
+// to its guard before the next one.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const { clamp } = CK;
@@ -20,7 +24,33 @@
       this.onUnlock = () => {};
       this.onClick = () => {};
 
+      // Phones and tablets, until a mouse turns up.
+      this.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
+      this.swipe = 1; // how far the bat goes for a given slide
+      this.rest = null; // where the bat waits, in pixels
+      this.finger = null;
+      this.onTap = () => {};
+      this.onTouch = () => {};
+      window.addEventListener('pointerdown', (e) => {
+        const touch = e.pointerType !== 'mouse';
+        if (touch === this.touch) return;
+        this.touch = touch;
+        this.finger = null;
+        this.onTouch();
+      }, true);
+      const lift = (e) => {
+        const f = this.finger;
+        if (!f || f.id !== e.pointerId) return;
+        this.finger = null;
+        if (e.type === 'pointerup' && e.timeStamp - f.t < 220 && f.far < 10) this.onTap();
+      };
+      window.addEventListener('pointerup', lift);
+      window.addEventListener('pointercancel', lift);
+      // Stop the browser scrolling, zooming or selecting instead.
+      canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+
       window.addEventListener('pointermove', (e) => {
+        if (e.pointerType !== 'mouse') return this.slide(e);
         const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
         if (list.length < 2) return this.move(e, e.movementX, e.movementY);
         // Some browsers misreport movement on the batched events. The parent
@@ -34,7 +64,12 @@
         this.locked = document.pointerLockElement === canvas;
         if (was && !this.locked) this.onUnlock();
       });
-      canvas.addEventListener('pointerdown', () => this.onClick());
+      canvas.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'mouse') return this.onClick();
+        // A second finger down while the first is on the bat counts as a tap.
+        if (this.finger) return this.onTap();
+        this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0 };
+      });
       window.addEventListener('keydown', (e) => {
         if (e.target.matches && e.target.matches('input, select, button') && e.code !== 'Escape') return;
         if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -45,20 +80,40 @@
       window.addEventListener('blur', () => (this.keys = {}));
     }
 
-    move(e, dx, dy) {
-      const w = this.canvas.clientWidth;
-      const h = this.canvas.clientHeight;
-      if (this.locked) {
-        this.x = clamp(this.x + dx * this.sens, 0, w);
-        this.y = clamp(this.y + dy * this.sens, 0, h);
-      } else {
-        this.x = clamp(e.clientX, 0, w);
-        this.y = clamp(e.clientY, 0, h);
+    slide(e) {
+      const f = this.finger;
+      if (!f || f.id !== e.pointerId) return;
+      const list = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      for (const m of list.length ? list : [e]) {
+        const dx = m.clientX - f.x;
+        const dy = m.clientY - f.y;
+        f.x = m.clientX;
+        f.y = m.clientY;
+        f.far += Math.hypot(dx, dy);
+        this.put(m.timeStamp, this.x + dx * 1.2 * this.swipe, this.y + dy * 1.2 * this.swipe);
       }
+    }
+
+    // With no finger on the screen, drift back to the guard.
+    settle(dt, t) {
+      if (!this.rest || this.finger) return;
+      const k = 1 - Math.exp(-dt / 0.14);
+      const dx = this.rest[0] - this.x;
+      const dy = this.rest[1] - this.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.5) this.put(t, this.x + dx * k, this.y + dy * k);
+    }
+
+    put(t, x, y) {
+      this.x = clamp(x, 0, this.w);
+      this.y = clamp(y, 0, this.h);
       const last = this.samples[this.samples.length - 1];
-      const t = Math.max(e.timeStamp || performance.now(), last.t);
-      this.samples.push({ t, x: this.x, y: this.y });
+      this.samples.push({ t: Math.max(t || performance.now(), last.t), x: this.x, y: this.y });
       if (this.samples.length > 600) this.samples.splice(0, 300);
+    }
+
+    move(e, dx, dy) {
+      if (this.locked) this.put(e.timeStamp, this.x + dx * this.sens, this.y + dy * this.sens);
+      else this.put(e.timeStamp, e.clientX, e.clientY);
     }
 
     // Measured once a frame: asking the page for its size is slow.
@@ -99,7 +154,7 @@
 
     async lock() {
       const c = this.canvas;
-      if (!c.requestPointerLock || this.locked) return;
+      if (this.touch || !c.requestPointerLock || this.locked) return;
       try {
         await c.requestPointerLock({ unadjustedMovement: true });
       } catch (e) {

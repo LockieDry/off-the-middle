@@ -9,6 +9,12 @@
     keeper: { pos: [0.25, 1.78, 3.5], pitch: -0.15, fov: 0.84 },
     helmet: { pos: [0.08, 1.66, 1.35], pitch: -0.27, fov: 1.14 },
   };
+  // On a phone the picture is small, so come in close. `side` is half the width of the
+  // view (as a slope): enough to see the bat reach the widest ball, and no more.
+  const PHONE = {
+    keeper: { side: 0.32, tall: -0.2, wide: { pitch: -0.17, fov: 0.74 } },
+    helmet: { side: 0.5, tall: -0.3, wide: { pitch: -0.27, fov: 1.04 } },
+  };
   const STORE = 'off-the-middle';
   const CAREER = 'off-the-middle-career';
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
@@ -28,7 +34,7 @@
       this.cam = new CK.Camera();
       this.batCam = new CK.Camera(); // fixed, so the bat never moves unless the mouse does
       this.rnd = CK.rng((Math.random() * 4294967296) >>> 0);
-      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1 };
+      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1, swipe: 1 };
       try {
         const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
         // Backyard is newer than some saved settings: start there once.
@@ -61,6 +67,9 @@
       this.setView();
       this.bindUi();
       this.input.onKey = (c) => this.key(c);
+      this.input.onTap = () => this.live() && this.key('Space');
+      this.input.onTouch = () => this.sync();
+      $('pauseBtn').addEventListener('click', () => this.live() && this.pause());
       this.input.onUnlock = () => this.live() && this.pause();
       this.input.onClick = () => this.live() && !this.input.locked && this.input.lock();
       document.addEventListener('visibilitychange', () => document.hidden && this.live() && this.pause());
@@ -73,9 +82,13 @@
     get inCareer() {
       return this.opts.mode === 'career';
     }
+    // There are no footwork keys on a phone.
+    get autoFeet() {
+      return this.input.touch || this.opts.feet === 'auto';
+    }
     get level() {
-      if (this.inCareer && this.career) return CK.LEVELS[CK.Career.STAGES[this.career.stage].level];
-      return CK.LEVELS[this.opts.level] || CK.LEVELS.backyard;
+      const l = (this.inCareer && this.career ? CK.LEVELS[CK.Career.STAGES[this.career.stage].level] : CK.LEVELS[this.opts.level]) || CK.LEVELS.backyard;
+      return this.input.touch ? CK.forTouch(l) : l;
     }
 
     // In the nets at the easier levels the bowling meets you where you are: two
@@ -105,7 +118,10 @@
           el.classList.toggle('on', on);
           el.setAttribute('aria-pressed', on);
         });
-        $('sens').value = this.opts.sens;
+        document.body.classList.toggle('touch', this.input.touch);
+        $('sens').value = this.input.touch ? this.opts.swipe : this.opts.sens;
+        $('sensName').textContent = this.input.touch ? 'Swipe speed' : 'Mouse speed';
+        this.setView();
         $('bowlerRow').hidden = this.opts.mode !== 'nets';
         $('levelNote').textContent = {
           backyard: 'About 65 km/h, a big bat, and some short ones to cut and pull. Start here. In the nets the pace adjusts to how you are hitting it.',
@@ -136,7 +152,7 @@
         })
       );
       $('sens').addEventListener('input', (e) => {
-        this.opts.sens = +e.target.value;
+        this.opts[this.input.touch ? 'swipe' : 'sens'] = +e.target.value;
         this.applyOpts();
         save();
       });
@@ -356,6 +372,7 @@
 
     applyOpts() {
       this.input.sens = +this.opts.sens;
+      this.input.swipe = +this.opts.swipe || 1;
       this.setView();
     }
 
@@ -365,8 +382,17 @@
       this.batCam.pitch = v.pitch;
       // In tall, narrow windows widen the view so both sides of the wicket stay in shot.
       const aspect = this.aspect || 1.6;
-      this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Math.max(0.5, aspect)));
+this.batCam.fov = Math.max(v.fov, 2 * Math.atan((Math.tan(v.fov / 2) * 1.2) / Math.max(0.5, aspect)));
+      const cam = this.batCam;
+      if (this.input.touch && Math.min(this.input.w, this.input.h) < 600) {
+        const near = PHONE[this.opts.view] || PHONE.keeper;
+        cam.fov = aspect < 1 ? clamp(2 * Math.atan(near.side / aspect), 0.8, 1.75) : near.wide.fov;
+        cam.pitch = aspect < 1 ? near.tall : near.wide.pitch;
+      }
       this.batCam.yaw = 0;
+      // Where the bat waits when no finger is moving it.
+      const [rx, ry] = cam.toScreen([0.08, 0.3, CK.planeAt(0)], aspect);
+      this.input.rest = [((rx + 1) / 2) * this.input.w, ((1 - ry) / 2) * this.input.h];
     }
 
     screen(name) {
@@ -554,6 +580,12 @@
       this.stepN = -1;
       this.resetMen();
       if (this.news) this.hud.hint(this.news);
+      // The first few balls ever on a phone: say how the bat works.
+      else if (this.input.touch && !(this.opts.taught >= 4)) {
+        const n = (this.opts.taught = (this.opts.taught || 0) + 1);
+        this.hud.hint(['Slide a finger anywhere to move the bat', 'Put the ring where the ball will be', 'Flick through the ball to hit it', 'Flick up to drive, sideways to cut or pull'][n - 1]);
+        this.save();
+      }
       this.news = '';
     }
 
@@ -587,7 +619,7 @@
       if (this.phase !== 'play') bat.side = clamp(bat.side + dir * 1.5 * dt, -0.35, 0.6);
       const want = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       if (want) bat.footTarget = want;
-      else if (this.opts.feet === 'auto') bat.footTarget = this.phase === 'flight' && this.gt - this.ball.start > 0.1 ? this.ideal : this.phase === 'flight' || this.phase === 'play' ? bat.footTarget : 0;
+      else if (this.autoFeet) bat.footTarget = this.phase === 'flight' && this.gt - this.ball.start > 0.1 ? this.ideal : this.phase === 'flight' || this.phase === 'play' ? bat.footTarget : 0;
       else if (this.phase !== 'play') bat.footTarget = 0;
 
       const [nx, ny] = this.input.at(real);
@@ -666,6 +698,7 @@
     }
 
     onHit(hit) {
+      if (this.input.touch && navigator.vibrate) navigator.vibrate(hit.commit > 0.5 ? 18 : 8);
       const b = this.ball;
       this.hit = hit;
       this.path = CK.simulateHit(hit.p, hit.out);
@@ -697,7 +730,7 @@
       this.trace = tr;
       this.traces.push(tr);
       if (this.traces.length > 24) this.traces.shift();
-      if (this.res.type === 'fielded' && this.opts.running === 'manual' && this.res.back > 2.6) this.hud.hint('Space to run');
+      if (this.res.type === 'fielded' && this.opts.running === 'manual' && this.res.back > 2.6) this.hud.hint(this.input.touch ? 'Tap to run' : 'Space to run');
     }
 
     onBody(part) {
@@ -1008,7 +1041,7 @@
       } else card.verdict = t.swung ? 'Missed' : 'No contact';
       if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? 'Start the swing sooner' : 'Let it come to you';
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
-      else if (h && this.opts.feet === 'manual' && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
+      else if (h && !this.autoFeet && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
       else if (h && h.ramp && h.middle < 0.6) card.tip = 'Get right behind the line to ramp it';
       else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5) card.tip = 'You got under it, so it went up';
       this.hud.card(card);
@@ -1075,6 +1108,10 @@
       const dt = clamp(gap / 1000, 0, 0.05);
       this.time += dt;
       this.input.measure();
+      if (this.input.touch && (this.phase === 'wait' || this.phase === 'runup')) this.input.settle(dt, now);
+      // Clear the screen for the ball: small screens hide the panels until it is over.
+      const busy = this.live() && (this.phase === 'runup' || this.phase === 'flight');
+      if (busy !== this.busy) document.body.classList.toggle('busy', (this.busy = busy));
       const aspect = this.input.w / this.input.h;
       if (aspect !== this.aspect) {
         this.aspect = aspect;
@@ -1140,7 +1177,8 @@
           yaw *= 0.3;
           pitch = lerp(base.pitch, pitch, 0.35);
         }
-        fov = clamp(2 * Math.atan(9 / Math.max(6, flat)), 0.24, base.fov);
+        // Upright screens are narrow: show more so the fielders are in the picture.
+        fov = clamp(2 * Math.atan(9 / Math.min(1, this.aspect * 1.4) / Math.max(6, flat)), 0.24, base.fov);
         tau = this.phase === 'play' ? lerp(0.32, 0.15, smooth(0.2, 0.6, this.tp)) : 0.16;
       }
       if (this.snap) {
@@ -1247,7 +1285,8 @@
         const p = [x + Math.cos((i * Math.PI) / 12) * r, y + Math.sin((i * Math.PI) / 12) * r, planeZ];
         return V.lerp(eye, p, 0.55);
       };
-      for (let i = 0; i < 24; i++) this.R.sheet(at(i, 0.05), at(i, 0.062), at(i + 1, 0.062), at(i + 1, 0.05), c, c);
+      const [r0, r1] = this.input.touch ? [0.066, 0.086] : [0.05, 0.062];
+      for (let i = 0; i < 24; i++) this.R.sheet(at(i, r0), at(i, r1), at(i + 1, r1), at(i + 1, r0), c, c);
     }
 
     // A faint blur behind the blade when it is moving fast, so the arc reads.
@@ -1296,7 +1335,7 @@
       const d = V.len(V.sub(p, cam.pos));
       // Keep the ball at least a few pixels wide so it can be picked up from the hand.
       const px = (2 * Math.tan(cam.fov / 2)) / Math.max(400, R.canvas.clientHeight);
-      const minR = d * px * (this.phase === 'play' ? 2.8 : 3.4);
+      const minR = d * px * (this.phase === 'play' ? 2.8 : 3.4) * (this.input.touch ? 1.25 : 1);
       if (this.trail.length > 1 && live)
         R.ribbon(this.trail.map((q) => {
           const k = clamp(1 - (this.time - q.t) / (this.phase === 'play' ? 0.3 : 0.085), 0, 1);

@@ -33,6 +33,13 @@
     test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6 },
   };
 
+  // A finger is less exact than a mouse, so on a phone the bat forgives a bit more.
+  // Check with FINGER=1 in test/sim.js: a finger should do about as well as a mouse.
+  const touched = {};
+  CK.forTouch = (l) => (touched[l.name] = touched[l.name] || {
+    ...l, width: l.width * 1.24, front: l.front * 1.2, back: l.back * 1.2, reach: l.reach + 0.02, lag: l.lag + 0.018, hold: l.hold + 0.01,
+  });
+
   const HALF_W = 0.054;
   const TOE = 0.17; // sweet spot to toe
   const SHOULDER = 0.4; // sweet spot to where the blade ends
