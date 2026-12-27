@@ -133,7 +133,9 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #passForm div { display: flex; gap: 8px; margin-top: 8px; }
 #passForm input { flex: 1; min-width: 0; font-size: 16px; }
 #passForm button { background: var(--red); min-height: 40px; }
-#passNote:empty, #cNote:empty, #cMore:empty { display: none; }
+#passNote:empty, #cNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
+#cMoney, #sumPay { margin: 10px 0 0; font-size: 15px; }
+#cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }
 #cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }
 #cTable thead th { color: var(--dim); }
 #cTable tr > :first-child { text-align: left; }

@@ -13,12 +13,13 @@
 
   // `need`: runs in the last five innings to be picked for the next level.
   // `floor`: fewer than this in five innings and you are dropped.
+  // `fee`: what you are paid for a match, in dollars.
   // `balls`: the most you can face in an innings. `par`: an over from the others.
   const STAGES = [
-    { name: 'Local club', level: 'village', need: 90, floor: 0, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
-    { name: 'District', level: 'club', need: 115, floor: 25, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
-    { name: 'State', level: 'state', need: 145, floor: 35, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
-    { name: 'Test', level: 'test', need: Infinity, floor: 45, balls: 120, rate: 3.5, wkt: 0.17, against: null },
+    { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
+    { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
+    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
+    { name: 'Test', level: 'test', fee: 15000, need: Infinity, floor: 45, balls: 120, rate: 3.5, wkt: 0.17, against: null },
   ];
   const COUNTRIES = ['Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland', 'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe'];
   const MATES = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
@@ -26,7 +27,8 @@
 
   const C = { STAGES, COUNTRIES, LAST };
 
-  // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against }
+  // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against,
+  // d: longest six in metres, e: what sponsors paid }
   C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], deals: [], live: null, id: null, sent: 0 });
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
@@ -54,6 +56,13 @@
     t.average = t.outs ? t.runs / t.outs : null;
     t.rate = t.balls ? (100 * t.runs) / t.balls : null;
     return t;
+  };
+
+  // Everything earned so far. Fees go by the level of each match.
+  C.money = function (c) {
+    const fees = c.log.reduce((a, i) => a + STAGES[i.s].fee, 0);
+    const sponsors = c.log.reduce((a, i) => a + (i.e || 0), 0);
+    return { fees, sponsors, total: fees + sponsors };
   };
 
   // ---- a match ------------------------------------------------------------------
@@ -163,9 +172,13 @@
     const result = tied ? `Match tied with ${m.against}`
       : m.target ? (won ? `Beat ${m.against} by ${by(10 - m.wkts, 'wicket')}` : `Lost to ${m.against} by ${by(m.theirs - m.team, 'run')}`)
       : won ? `Beat ${m.against} by ${by(m.team - m.theirs, 'run')}` : `Lost to ${m.against}, who passed your ${m.team}`;
-    c.log.push({ s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against, d: m.longest || 0 });
+    const deals = CK.Sponsors.active(c);
+    const i = { s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against, d: m.longest || 0, e: 0 };
+    c.log.push(i);
+    const paid = CK.Sponsors.owed(deals, c);
+    i.e = paid.reduce((a, p) => a + p.match + p.bonus, 0);
     c.live = null;
-    return { m, won, result, move: C.review(c) };
+    return { m, won, result, fee: st.fee, paid, move: C.review(c) };
   };
 
   // 1 = picked for the next level, -1 = dropped, 0 = as you were.

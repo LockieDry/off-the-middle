@@ -17,6 +17,7 @@
   };
   const STORE = 'off-the-middle';
   const CAREER = 'off-the-middle-career';
+  const dollars = (n) => `$${Math.round(n).toLocaleString('en-AU')}`;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const dp = (n, d = 1) => (n === null ? '–' : n.toFixed(d));
   // What one attempt at the leaderboard is: a short innings in the Backyard,
@@ -177,7 +178,7 @@
       });
       $('back').addEventListener('click', () => this.toMenu());
       document.querySelectorAll('[data-board]').forEach((el) => el.addEventListener('click', () => {
-        this.sixesBoard = el.dataset.board === 'sixes';
+        this.board = el.dataset.board;
         const small = !!el.closest('#menuBoard');
         this.boardFor = null;
         this.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10, small ? '' : this.inCareer ? this.career.name : this.opts.name);
@@ -419,6 +420,10 @@
         return tr;
       }));
       $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}, ${plural(all.balls, 'ball')} faced.` : '';
+      const cash = C.money(c);
+      const total = document.createElement('b');
+      total.textContent = dollars(cash.total);
+      $('cMoney').replaceChildren(...(cash.total ? ['Career earnings ', total, `: ${dollars(cash.fees)} in match fees, ${dollars(cash.sponsors)} from sponsors.`] : []));
     }
 
     // The bat with its stickers, how each deal is going, and any offer to choose from.
@@ -446,14 +451,14 @@
         const list = make('ul');
         for (const d of deals) {
           const li = make('li', d.sponsor.name);
-          li.append(make('span', d.runs >= d.ask ? 'Target made, staying on' : `${d.runs} of ${d.ask} runs, ${plural(d.left, 'match').replace('matchs', 'matches')} left`));
+          li.append(make('span', d.runs >= d.ask ? `Target made, ${dollars(S.pay(d.sponsor).bonus)} to come` : `${d.runs} of ${d.ask} runs, ${plural(d.left, 'match').replace('matchs', 'matches')} left`));
           list.append(li);
         }
         box.append(bat, list);
       }
       if (!offer) return;
       const who = offer.picks.length > 1 ? 'Two sponsors want' : 'A sponsor wants';
-      box.append(make('p', `${who} a sticker on your bat${offer.over ? ` in place of ${offer.over.sponsor.name}` : ''}. Make the runs in ${S.TERM} matches and they stay on.`));
+      box.append(make('p', `${who} a sticker on your bat${offer.over ? ` in place of ${offer.over.sponsor.name}` : ''}. Make the runs in ${S.TERM} matches and they pay the bonus and stay on.`));
       const row = make('div', '', 'deals');
       const choose = (id) => {
         S.sign(c, id);
@@ -469,7 +474,7 @@
         art.width = 300;
         art.height = 140;
         S.paint(art.getContext('2d'), s, 300, 140);
-        b.append(art, make('b', s.name), make('small', `Wants ${S.ask(s)} runs`));
+        b.append(art, make('b', s.name), make('small', `Pays ${dollars(S.pay(s).match)} a match, and ${dollars(S.pay(s).bonus)} for ${S.ask(s)} runs`));
         b.addEventListener('click', () => choose(s.id));
         row.append(b);
       }
@@ -479,13 +484,25 @@
       box.append(row, no);
     }
 
+    // A payslip for the match.
+    showPay(fee, paid) {
+      const match = paid.reduce((a, p) => a + p.match, 0);
+      const bonus = paid.reduce((a, p) => a + p.bonus, 0);
+      const parts = [`${dollars(fee)} match fee`];
+      if (match) parts.push(`${dollars(match)} from sponsors`);
+      if (bonus) parts.push(`${dollars(bonus)} in bonuses`);
+      const total = document.createElement('b');
+      total.textContent = dollars(fee + match + bonus);
+      $('sumPay').replaceChildren('You earned ', total, parts.length > 1 ? `: ${parts.join(', ')}.` : ', your match fee.');
+    }
+
     // What the sponsors made of the match just finished.
     sponsorNews(before) {
       const after = CK.Sponsors.active(this.career);
       return before.map((d) => {
         const now = after.find((x) => x.s === d.s);
         if (!now) return `${d.sponsor.name} have ended your deal and taken their sticker off. They wanted ${d.ask} runs.`;
-        return now.terms > d.terms ? `${d.sponsor.name} are happy and staying on for another ${CK.Sponsors.TERM} matches.` : '';
+        return now.terms > d.terms ? `${d.sponsor.name} have paid your ${dollars(CK.Sponsors.pay(d.sponsor).bonus)} bonus and are staying on for another ${CK.Sponsors.TERM} matches.` : '';
       }).filter(Boolean);
     }
 
@@ -494,7 +511,7 @@
       const c = this.career;
       const was = c.stage;
       const deals = CK.Sponsors.active(c);
-      const { m, result, move } = C.finish(c, this.rnd);
+      const { m, result, move, fee, paid } = C.finish(c, this.rnd);
       this.saveCareer();
       this.phase = 'summary';
       this.input.unlock();
@@ -505,6 +522,7 @@
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}. Make runs there to win your place back in ${C.stageName(c, was)}.` : this.selectors();
       if (move > 0) this.sound.cheer(1);
+      this.showPay(fee, paid);
       this.showSponsors($('sumSponsors'), this.sponsorNews(deals));
       $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
@@ -518,41 +536,45 @@
 
     // ---- leaderboards ---------------------------------------------------------
     get boardKey() {
-      return this.sixesBoard ? 'sixes' : this.inCareer ? 'career' : this.opts.level;
+      return this.board === 'sixes' ? 'sixes' : this.board === 'money' && this.inCareer ? 'money' : this.inCareer ? 'career' : this.opts.level;
     }
 
     async loadBoard(box, n, mine) {
       const key = this.boardKey;
+      const rich = key === 'money';
       const career = key === 'career';
       const small = box === $('menuBoard');
       if (small) this.boardFor = key;
       const sixes = key === 'sixes';
       if (!mine) mine = this.inCareer ? this.career && this.career.name : sixes && this.opts.name;
       box.querySelectorAll('[data-board]').forEach((el) => {
-        const on = (el.dataset.board === 'sixes') === sixes;
+        const on = el.dataset.board === (sixes ? 'sixes' : rich ? 'money' : 'runs');
+        if (el.dataset.board === 'money') el.hidden = !this.inCareer;
         el.classList.toggle('on', on);
         el.setAttribute('aria-pressed', on);
         if (el.dataset.board === 'runs') el.textContent = this.inCareer ? 'Careers' : 'Runs';
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : career ? 'How everyone is going' : `${this.level.name} leaderboard`;
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'How everyone is going' : `${this.level.name} leaderboard`;
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
-        const rows = await (sixes ? CK.Scores.sixes(n) : career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
+        const rows = await (rich ? CK.Scores.earnings(n) : sixes ? CK.Scores.sixes(n) : career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
         if (key !== this.boardKey) return;
-        note.textContent = rows.length ? '' : sixes ? 'None yet. Hit one in a high score innings or a career match.' : career ? 'No careers yet. Yours could be the first.' : 'No scores yet. Set the first one.';
+        note.textContent = rows.length ? '' : sixes ? 'None yet. Hit one in a high score innings or a career match.' : career || rich ? 'No careers yet. Yours could be the first.' : 'No scores yet. Set the first one.';
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
-          li.classList.toggle('career', career);
+          li.classList.toggle('career', career || rich);
           li.classList.toggle('six', sixes);
           li.classList.toggle('me', !!mineIs(r));
-          const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name) : career
+          const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
+            : rich ? `${CK.Career.STAGES[r.stage].name}, ${r.country}. ${plural(r.matches, 'match').replace('matchs', 'matches')}, ${dollars(r.sponsors)} from sponsors`
+            : career
             ? `${CK.Career.STAGES[r.stage].name}, ${r.country}. ${plural(r.matches, 'match').replace('matchs', 'matches')}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}${r.hundreds ? `, ${plural(r.hundreds, 'hundred')}` : ''}`
             : `${r.balls} balls`;
-          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
+          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
             const el = document.createElement('span');
             el.className = cls;
             el.textContent = text;
@@ -587,7 +609,7 @@
         $('saveForm').hidden = true;
         note.textContent = place ? `Saved. ${name} is number ${place} on the ${this.level.name} leaderboard.` : 'Saved.';
         this.boardFor = null;
-        this.sixesBoard = false;
+        this.board = 'runs';
         this.loadBoard($('sumBoard'), 10, name);
       } catch (e) {
         if (n !== this.inn || this.phase !== 'summary') return;
@@ -669,7 +691,7 @@
       this.input.lock();
       this.screen(null);
       this.paused = false;
-      this.sixesBoard = false;
+      this.board = 'runs';
       this.bat = new CK.Bat(this.level);
       this.bat.rnd = this.rnd;
       this.traces = [];
@@ -1190,6 +1212,7 @@
       if (this.inCareer) return this.endMatch();
       $('sumNews').textContent = '';
       $('sumSponsors').hidden = true;
+      $('sumPay').textContent = '';
       $('again').textContent = 'Bat again';
       $('back').textContent = 'Change settings';
       const n = this.inn;

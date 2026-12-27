@@ -9,6 +9,11 @@
   const CK = (root.CK = root.CK || {});
   const TERM = 5;
   const ASK = [50, 70, 90, 120]; // runs wanted over a deal, by how big the sponsor is
+  // What they pay, in dollars, by size: a little every match and a bonus each time you
+  // make their runs. Half pay more by the match (`split` stickers), half save it for the
+  // bonus. supabase/careers.sql caps what can be claimed: change both together.
+  const PAY = [100, 500, 4000, 25000];
+  const pay = (s) => (s.look === 'split' ? { match: 0.3 * PAY[s.tier], bonus: PAY[s.tier] } : { match: 0.1 * PAY[s.tier], bonus: 2.5 * PAY[s.tier] });
   const GOOD = [25, 30, 40, 50]; // an innings that gets you noticed, by your level
   const LIST = [
     { id: 'pies', tier: 0, name: 'Dotty\'s Pies', mark: 'DOTTY\'S', bg: '#c8372d', ink: '#fff4dc', trim: '#f4c14b', look: 'band' },
@@ -51,7 +56,17 @@
     return t;
   }
 
-  const S = { LIST, SPOTS, TERM, by };
+  const S = { LIST, SPOTS, TERM, PAY, by, pay };
+
+  // What the sponsors owe for the match just finished, given the deals before it.
+  S.owed = function (before, c) {
+    const after = S.active(c);
+    return before.map((d) => {
+      const now = after.find((x) => x.s === d.s && x.m === d.m);
+      const p = pay(d.sponsor);
+      return { sponsor: d.sponsor, match: p.match, bonus: now && now.terms > d.terms ? p.bonus : 0 };
+    });
+  };
 
   // The deals you have now, in the order of their spots. The latest one signed for a
   // spot is the one that counts.

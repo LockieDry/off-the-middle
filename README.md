@@ -48,6 +48,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
+| Match fees and sponsor payments | `fee` in `js/career.js` and `PAY` in `js/sponsors.js`, and the same numbers in `supabase/careers.sql` |
 | Bowlers and what they bowl | `js/bowling.js` |
 | How bowlers work the batter out, and how often they miss | `mix()` in `js/bowling.js`, `wit` and `stray` in `LEVELS` |
 | How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |

@@ -32,6 +32,7 @@
     sixes: (n = 10) => call('longest_sixes', { p_limit: n }),
     // Careers: the rules are in supabase/careers.sql.
     careers: (n = 10) => call('career_board', { p_limit: n }),
+    earnings: (n = 10) => call('top_earners', { p_limit: n }),
     startCareer: (c) => call('start_career', { p_name: c.name, p_country: c.country }),
     openCareer: (name, country, password) => call('open_career', { p_name: name, p_country: country, p_password: password }),
     joinCareer: (name, password) => call('join_career', { p_name: name, p_password: password }),
@@ -41,6 +42,6 @@
     saveDeals: (id, deals) => call('save_deals', { p_career: id, p_deals: deals }),
     // `n` is which match of the career this is, so sending one twice does no harm.
     saveMatch: (id, n, i) =>
-      call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null }),
+      call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null, p_sponsors: i.e || 0 }),
   };
 })(window);

@@ -30,6 +30,7 @@ create table if not exists public.career_innings (
   primary key (career, match)
 );
 alter table public.career_innings add column if not exists longest numeric(4, 1); -- the longest six, in metres
+alter table public.career_innings add column if not exists sponsors int not null default 0; -- what sponsors paid, in dollars
 
 alter table public.careers enable row level security;
 alter table public.career_innings enable row level security;
@@ -57,9 +58,10 @@ end $$;
 
 -- Returns the level the player is at afterwards.
 drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean);
+drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric);
 create or replace function public.save_match(
   p_career uuid, p_match int, p_runs int, p_balls int, p_out boolean, p_fours int, p_sixes int, p_won boolean,
-  p_longest numeric default null
+  p_longest numeric default null, p_sponsors int default 0
 ) returns int
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -67,6 +69,7 @@ declare
   faced bigint;
   form int;
   innings int;
+  top int;
 begin
   select * into c from public.careers where id = p_career for update;
   if not found then
@@ -93,8 +96,12 @@ begin
   if now() - c.created_at < faced * interval '2.5 seconds' then
     raise exception 'Too soon for that many balls';
   end if;
-  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won, longest)
-    values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won, public.six_length(p_longest, p_sixes));
+  -- Three sponsors as big as the highest level reached, all paying a bonus, is the most
+  -- there can be: 7.8 times PAY in js/sponsors.js.
+  select greatest(c.stage, coalesce(max(stage), 0)) into top from public.career_innings where career = c.id;
+  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won, longest, sponsors)
+    values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won, public.six_length(p_longest, p_sixes),
+      least(greatest(coalesce(p_sponsors, 0), 0), (array[780, 3900, 31200, 195000])[top + 1]));
   select sum(f.runs), count(*) into form, innings from (
     select i.runs from public.career_innings i where i.career = c.id and i.match > c.since order by i.match desc limit 5
   ) f;
@@ -132,9 +139,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke all on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric) from public;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int) from public;
 grant execute on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric) to anon, authenticated;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int) to anon, authenticated;
 
 -- The longest six each name has hit, at any level or in a career. `stage` is set for
 -- careers, `level` for high score innings.
@@ -156,6 +163,26 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.longest_sixes(int) from public;
 grant execute on function public.longest_sixes(int) to anon, authenticated;
+
+-- Who has earned the most: match fees by level (`fee` in js/career.js) plus sponsors.
+create or replace function public.top_earners(p_limit int default 10)
+returns table (place bigint, name text, country text, stage int, matches int, earned bigint, sponsors bigint)
+language sql stable security definer set search_path = '' as $$
+  with t as (
+    select c.name, c.country, c.stage, c.matches, c.created_at,
+      sum((array[50, 250, 2000, 15000])[i.stage + 1] + i.sponsors) as earned, sum(i.sponsors) as sponsors
+    from public.careers c join public.career_innings i on i.career = c.id
+    group by c.id
+  ), one as (
+    select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.earned desc, t.created_at
+  )
+  select row_number() over (order by o.earned desc, o.created_at), o.name, o.country, o.stage, o.matches, o.earned, o.sponsors
+  from one o
+  order by 1
+  limit least(greatest(p_limit, 1), 100)
+$$;
+revoke all on function public.top_earners(int) from public;
+grant execute on function public.top_earners(int) to anon, authenticated;
 
 -- ---- passwords ------------------------------------------------------------------
 -- A name and password open a career on any phone or computer. Only a scrambled
@@ -202,7 +229,7 @@ create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
-      'f', i.fours, 'x', i.sixes, 'w', i.won) order by i.match)
+      'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors) order by i.match)
     from public.career_innings i where i.career = c.id), '[]'::json))
   from public.careers c where c.id = p_career
 $$;

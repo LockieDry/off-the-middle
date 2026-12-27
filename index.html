@@ -69,6 +69,7 @@
             <p id="cForm"></p>
             <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
             <p class="note" id="cMore"></p>
+            <p id="cMoney"></p>
             <section class="sponsors" id="menuSponsors"></section>
             <form id="passForm">
               <label for="newPass" id="passWhy"></label>
@@ -102,7 +103,7 @@
         </div>
         <button id="play" class="go">Go out to bat</button>
         <p class="note" id="best"></p>
-        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button></div><ol></ol><p class="note"></p></section>
+        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
         <div id="account" hidden>
           <button id="changePass" class="plain">Change password</button>
           <button id="leave" class="plain">Leave this career on this device</button>
@@ -164,13 +165,14 @@
     <h1 id="sumTotal"></h1>
     <p class="lead" id="sumNote"></p>
     <p id="sumNews"></p>
+    <p id="sumPay"></p>
     <section class="sponsors" id="sumSponsors"></section>
     <form id="saveForm" autocomplete="off">
       <label for="who">Name for the leaderboard</label>
       <div><input id="who" type="text" maxlength="16" spellcheck="false"><button id="saveBtn" class="go">Save score</button></div>
     </form>
     <p class="note" id="saveNote" role="status"></p>
-    <section class="leaders" id="sumBoard"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button></div><ol></ol><p class="note"></p></section>
+    <section class="leaders" id="sumBoard"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
     <table id="sumTable"><thead><tr><th>Batter</th><th></th><th>Runs</th><th>Balls</th></tr></thead><tbody id="sumCard"></tbody></table>
     <button id="again" class="go">Bat again</button>
     <button id="back" class="plain">Change settings</button>
