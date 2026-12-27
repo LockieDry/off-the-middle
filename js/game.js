@@ -276,6 +276,10 @@
       this.bat = new CK.Bat(this.level);
       this.bat.rnd = this.rnd;
       this.traces = [];
+      this.shots = []; // what the captain has seen
+      this.plan = CK.newPlan();
+      this.field = null;
+      this.spread = false;
       this.pace = this.form = 0;
       this.nets = { balls: 0, runs: 0, outs: 0, swings: 0, middled: 0 };
       const score = this.opts.mode === 'score';
@@ -323,12 +327,22 @@
       n.end = 1 - e;
       this.pickBowler();
       const late = n.recent.slice(-18).reduce((a, b) => a + b, 0);
-      this.setField(late >= 15 && n.recent.length > 11);
+      this.think();
+      this.setField(late >= (this.spread ? 10 : 16) && n.recent.length > 11);
+    }
+
+    // The captain has a think between overs.
+    think() {
+      this.plan = CK.captain(this.plan, this.shots, this.level);
     }
 
     setField(spread) {
+      const was = this.field;
+      const same = was && this.lastSpin === !!this.bowler.spin;
+      this.lastSpin = !!this.bowler.spin;
       this.spread = spread;
-      this.field = CK.setField(this.bowler, this.level, spread);
+      this.field = CK.setField(this.bowler, this.level, spread, this.plan);
+      this.news = same ? CK.fieldNews(was.men, this.field.men) : '';
       this.men = this.field.men;
       this.resetMen();
     }
@@ -369,6 +383,8 @@
       this.bt = -this.runT - wait;
       this.stepN = -1;
       this.resetMen();
+      if (this.news) this.hud.hint(this.news);
+      this.news = '';
     }
 
     release() {
@@ -483,6 +499,11 @@
       const b = this.ball;
       this.hit = hit;
       this.path = CK.simulateHit(hit.p, hit.out);
+      // The bowler fields from wherever his follow-through has taken him.
+      const bw = this.men.find((m) => m.bowler);
+      const at = CK.bowlerPose(this.bowler, this.bt);
+      bw.x = bw.cx = at.x;
+      bw.z = bw.cz = at.z;
       this.res = CK.resolveShot(this.path, this.field, this.level, this.rnd);
       this.phase = 'play';
       this.tp = 0;
@@ -637,6 +658,11 @@
       const four = runs === 4 && !this.run.done;
       const six = runs === 6;
       if (this.trace) this.trace.runs = runs;
+      const h = this.hit;
+      this.shots.push(h
+        ? { a: (Math.atan2(h.out[0], -h.out[2]) * 180) / Math.PI, runs, out: how === 'c', soft: h.commit < 0.35 }
+        : { a: 0, runs: 0, soft: true });
+      if (this.shots.length > 60) this.shots.shift();
       this.trace = null;
       if (four || six) this.sound.cheer(six ? 1 : 0.6);
       if (four || six) this.cheerT = this.time;
@@ -648,7 +674,7 @@
         n.runs += runs;
         n.outs += how ? 1 : 0;
         if (!this.hit && this.swung()) n.swings++;
-        if (n.balls % 6 === 0) this.pending = () => { this.pickBowler(); this.setField(false); };
+        if (n.balls % 6 === 0) this.pending = () => { this.pickBowler(); this.think(); this.setField(false); };
       } else this.scoreBall(runs, how, four, six);
       this.refresh();
       this.deadT = how ? 2.5 : four || six ? 2.1 : this.hit ? 1.0 : 1.25;
@@ -1032,10 +1058,16 @@
     }
 
     runners() {
+      // The other batter backs up on the opposite side to the bowler.
+      const side = this.bowler.arm > 0 ? -1 : 1;
       const r = this.run;
-      if (!r) return [[0, -0.6], [-1.4, -17.6]];
+      if (!r) return [[0, -0.6], [1.6 * side, -17.6]];
       const f = r.done % 2 ? 1 - r.p : r.p;
-      return [[0.9 * Math.min(1, r.p * 4 + (r.done ? 1 : 0)), -0.6 - 17 * f], [-1.4, -17.6 + 17 * f]];
+      // Keep well clear of a fielder coming for the ball, so it is plain who has it.
+      const c = this.res && this.res.man && this.res.p;
+      const near = c && !r.active && !r.done ? smooth(2, 1, Math.abs(c[0] - 1.6 * side)) * smooth(7, 4, Math.abs(c[2] + 17.6)) : 0;
+      const dodge = near * smooth(0, 0.45, this.tp) * (c && c[0] * side > 1.6 ? -1.5 : 1.5);
+      return [[-0.9 * side * Math.min(1, r.p * 4 + (r.done ? 1 : 0)), -0.6 - 17 * f], [(1.6 + dodge) * side, -17.6 + 17 * f]];
     }
 
     drawTheBall(dt) {
@@ -1075,10 +1107,14 @@
       const target = this.ball && playing ? this.ball.p : [0, 1, -1];
       const inPlay = this.phase === 'play';
       const party = this.umpire === 'out' && this.phase === 'dead' && this.gt - this.celebrate > 0.15;
+      // Once the bowler goes after the ball he is a fielder like any other.
+      const r0 = this.res;
+      const fielding = playing && r0 && r0.man && r0.man.bowler && (this.phase === 'dead' || (inPlay && this.tp > Math.min(r0.man.react, r0.t - 0.28)));
       for (const m of this.men) {
-        if (m.bowler) continue;
         let run = 0;
         const chosen = this.res && this.res.man === m;
+        // The bowler is drawn below, unless this ball is his to field.
+        if (m.bowler && !fielding) continue;
         if (inPlay && chosen) {
           const r = this.res;
           const T = Math.max(0.05, r.t - m.react);
@@ -1130,7 +1166,7 @@
         CK.person(R, {
           pos: [m.cx, m.cz], face, crouch, run, phase: m.ph, hands,
           gloves: m.keeper ? [0.78, 0.2, 0.14] : null, pads: m.keeper,
-          col: { skin: Math.abs(Math.round(m.x * 7)) % 3 === 0 ? CK.COL.skin2 : CK.COL.skin },
+          col: m.bowler ? { skin: this.bowler.skin || CK.COL.skin, hat: this.bowler.arm > 0 ? null : CK.COL.hair } : { skin: Math.abs(Math.round(m.x * 7)) % 3 === 0 ? CK.COL.skin2 : CK.COL.skin },
           helmet: m.name === 'short leg' ? CK.COL.cap : null,
         });
       }
@@ -1167,11 +1203,11 @@
           this.sound.step(smooth(-26, -18, pose.z));
         }
       }
+      if (fielding) return;
       this.handP = CK.drawBowler(R, this.bowler, t);
       const bw = this.men.find((m) => m.bowler);
       bw.cx = pose.x;
       bw.cz = pose.z;
-      if (this.phase === 'play' && this.res.man === bw && this.held) bw.hand = null;
     }
   }
 

@@ -15,7 +15,7 @@
   const SLOW = 5.2; // in the backyard
   const STRAIGHT = 1.8; // how much wider mid-off and mid-on stand there
 
-  CK.setField = function (bowler, level, spread) {
+  CK.setField = function (bowler, level, spread, plan) {
     const f = CK.FIELDS[(bowler.spin ? 'spin' : 'pace') + (spread ? 'Spread' : 'Attack')];
     const back = bowler.spin ? 1 : 0.45 + 0.55 * level.pace;
     // Backyard rules: nobody round the bat, nobody quick, a big gap straight, and
@@ -28,11 +28,119 @@
       z: m.z > 8 && m.x > 0 && m.x < 10 ? m.z * back : m.z < -5 ? m.z * wide : m.z,
       react: Math.abs(m.x) < 11 && m.z > -5 && m.z < 20 ? 0.12 : 0.3,
     }));
+    if (plan) applyPlan(men, plan, bowler, level);
     men.push({ name: 'keeper', x: bowler.spin ? 0.35 : 0.6, z: bowler.spin ? 2.3 : 15.8 * back, react: 0.12, keeper: true });
-    men.push({ name: 'bowler', x: 0.9, z: -15.2, react: level.gentle ? 0.8 : 0.42, bowler: true });
+    men.push({ name: 'bowler', x: bowler.relX + bowler.arm * 0.8, z: bowler.spin ? -16.9 : -15.6, react: level.gentle ? 0.8 : 0.42, bowler: true });
     return { label: level.gentle ? 'Backyard' : f.label, men, run: level.gentle ? SLOW : RUN };
   };
 
+  // ---- the captain ------------------------------------------------------------
+  // Watches where the runs come from and shifts a man or so an over: a favourite
+  // shot gets someone in the way of it, on the rope if it is going for four or in
+  // the air; a batter who only blocks gets men round the bat.
+  const turn = (a, b) => Math.abs(((a - b + 540) % 360) - 180);
+  const place = (a, r) => [Math.sin((a * Math.PI) / 180) * r, -Math.cos((a * Math.PI) / 180) * r];
+  const angle = (m) => (Math.atan2(m.x, -m.z) * 180) / Math.PI;
+  const rope = (a) => {
+    let r = 20;
+    while (r < 95 && CK.boundaryFrac(...place(a, r + 1)) < 0.9) r++;
+    return r;
+  };
+
+  CK.newPlan = () => ({ spots: [], close: false });
+
+  // `shots`: oldest first, { a: degrees (0 straight, + off), runs, out, soft }.
+  CK.captain = function (plan, shots, level) {
+    const last = shots.slice(-24);
+    const n = last.length;
+    const w = (i) => Math.pow(0.94, n - 1 - i);
+    const heat = (a) => last.reduce((t, s, i) => t + w(i) * (s.out ? -5 : s.runs) * Math.exp(-((turn(a, s.a) / 16) ** 2)), 0);
+    const spots = plan.spots.map((s) => ({ ...s, heat: heat(s.a) })).filter((s) => s.heat > 1.5);
+    let hot = null;
+    for (const s of last) {
+      if (!s.runs) continue;
+      const near = last.filter((q) => !q.soft && turn(q.a, s.a) < 20);
+      const h = heat(s.a);
+      // Leave it alone if the men there are already coping.
+      const each = near.reduce((t, q) => t + q.runs, 0) / near.length;
+      if (near.filter((q) => q.runs).length < 2 || each < 1.1 || h < 5 || spots.some((q) => turn(q.a, s.a) < 35)) continue;
+      if (!hot || h > hot.heat) hot = { a: s.a, heat: h };
+    }
+    if (hot) {
+      const most = level.gentle ? 2 : 3;
+      if (spots.length >= most) {
+        spots.sort((x, y) => y.heat - x.heat);
+        if (spots[most - 1].heat < hot.heat) spots.length = most - 1;
+      }
+      if (spots.length < most) spots.push(hot);
+    }
+    for (const s of spots) {
+      let t = 0, off = 0, far = 0, all = 0;
+      last.forEach((q, i) => {
+        if (q.soft || turn(q.a, s.a) > 28) return;
+        all += w(i);
+        far += q.runs >= 4 ? w(i) : 0;
+        const k = w(i) * q.runs;
+        t += k;
+        off += k * (((q.a - s.a + 540) % 360) - 180);
+      });
+      // Shuffle across towards the shot rather than jump to it.
+      if (t) s.a += (0.6 * off) / t;
+      // Someone on the rope gives away singles, so only if fours are leaking.
+      if (all) s.deep = far / all > (s.deep ? 0.12 : 0.28);
+    }
+    const dozen = shots.slice(-12);
+    const runs = dozen.reduce((t, s) => t + s.runs, 0);
+    const close = !level.gentle && dozen.length >= 10 && (plan.close ? runs < 9 : runs <= 4 && dozen.filter((s) => s.soft).length >= 6);
+    return { spots, close };
+  };
+
+  // Send the nearest man to each spot the captain wants covered.
+  function applyPlan(men, plan, bowler, level) {
+    const moved = new Set();
+    const legSide = (x, z) => x < 0 && z > 1.5;
+    for (const s of plan.spots) {
+      // He is never standing exactly in the way: there is a gap on one side of him.
+      const from = men.reduce((p, m) => (Math.hypot(m.x, m.z) > 18 && (!p || turn(angle(m), s.a) < turn(angle(p), s.a)) ? m : p), null);
+      const lean = from ? clamp(((angle(from) - s.a + 540) % 360) - 180, -9, 9) : 0;
+      const [x, z] = place(s.a + lean, s.deep ? rope(s.a + lean) : level.gentle ? 36 : 27);
+      // No more than two behind square on the leg side: that is a no-ball.
+      const full = legSide(x, z) && men.filter((m) => legSide(m.x, m.z)).length >= 2;
+      let pick = null;
+      for (const m of men) {
+        if (moved.has(m) || Math.hypot(m.x, m.z) < 18 || (full && !legSide(m.x, m.z))) continue;
+        const d = Math.hypot(m.x - x, m.z - z);
+        if (!pick || d < pick.d) pick = { m, d };
+      }
+      if (!pick) continue;
+      moved.add(pick.m);
+      Object.assign(pick.m, { x, z, react: 0.3, name: CK.positionName(x, z) });
+    }
+    if (plan.close) {
+      const free = men.filter((m) => !moved.has(m) && Math.hypot(m.x, m.z) > 18 && !/mid-o/.test(m.name));
+      const m = free.sort((p, q) => Math.hypot(q.x, q.z) - Math.hypot(p.x, p.z))[0];
+      if (m) Object.assign(m, bowler.spin ? { name: 'silly point', x: 2.4, z: -1.7 } : { name: 'short leg', x: -2.6, z: -1.2 }, { react: 0.12, close: true });
+    }
+  }
+
+  CK.positionName = function (x, z) {
+    const a = (Math.atan2(x, -z) * 180) / Math.PI;
+    const b = Math.abs(a);
+    const deep = CK.boundaryFrac(x, z) > 0.7;
+    if (b > 168 && deep) return 'long stop';
+    const table = a >= 0
+      ? [[32, 'mid-off', 'long-off'], [70, 'cover', 'deep cover'], [108, 'point', 'deep point'], [142, 'backward point', 'deep backward point'], [181, 'short third man', 'third man']]
+      : [[32, 'mid-on', 'long-on'], [74, 'midwicket', 'deep midwicket'], [108, 'square leg', 'deep square leg'], [135, 'backward square leg', 'deep backward square leg'], [181, 'short fine leg', 'fine leg']];
+    return table.find((t) => b < t[0])[deep ? 2 : 1];
+  };
+
+  // What changed, in a few words, for the scoreboard.
+  CK.fieldNews = function (was, now) {
+    const before = was.map((m) => m.name);
+    const fresh = now.filter((m) => !before.includes(m.name)).map((m) => m.name);
+    if (!fresh.length) return '';
+    return `Field change: ${fresh.length > 2 ? 'several men move' : fresh.join(' and ')}`;
+  };
 
   // The best place for this man to catch it: where he has the most time to get set,
   // at a comfortable height if he can choose. `chance` is how likely he is to hold it.

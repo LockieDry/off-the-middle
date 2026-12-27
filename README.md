@@ -43,6 +43,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Bowlers and what they bowl | `js/bowling.js` |
+| How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |
 | Field settings, catching, running | `js/fielding.js` |
 | Camera positions | `VIEWS` in `js/game.js` |
 
@@ -51,5 +52,6 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `test/drive.js` is a console helper for playing exact shots in the browser, and
 `test/perf.js` measures how smoothly it runs.
 `node test/shots.js` lists the shot each mouse movement plays at each kind of ball,
-`node test/catches.js` how many catches are held by how hard they were, and
+`node test/catches.js` how many catches are held by how hard they were,
+`node test/captain.js` how the field reacts to different batters, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.
