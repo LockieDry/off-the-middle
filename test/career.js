@@ -1,7 +1,7 @@
 // How long does it take to get to Test cricket?   node test/career.js
 // Runs careers for batters of different ability, using how each does ball by ball
 // in test/sim.js (runs a ball while in, chance of getting out).
-['math', 'physics', 'career'].forEach((f) => require('../js/' + f));
+['math', 'physics', 'sponsors', 'career'].forEach((f) => require('../js/' + f));
 const CK = globalThis.CK;
 const C = CK.Career;
 // chance of [out, four, one] per ball at each stage

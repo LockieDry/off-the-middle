@@ -4,7 +4,7 @@
   const rows = [];
   const refuse = (m) => { throw Object.assign(new Error(m), { refused: true }); };
   const net = (f) => async (...a) => { await null; if (fake.down) throw new Error('offline'); return f(...a); };
-  const load = (id) => { const c = rows.find((r) => r.id === id); return c && JSON.parse(JSON.stringify({ id, name: c.name, country: c.country, pass: !!c.pass, log: c.log })); };
+  const load = (id) => { const c = rows.find((r) => r.id === id); return c && JSON.parse(JSON.stringify({ id, name: c.name, country: c.country, pass: !!c.pass, deals: c.deals || [], log: c.log })); };
   window.fake = { rows, down: false };
   const add = (name, country, pass) => { rows.push({ id: 'id' + rows.length, name, country, pass, log: [] }); return rows[rows.length - 1].id; };
   Object.assign(CK.Scores, {
@@ -15,6 +15,7 @@
     setPassword: net((id, p) => { rows.find((r) => r.id === id).pass = p; return true; }),
     retireCareer: net((id) => { Object.assign(rows.find((r) => r.id === id), { pass: null, retired: true }); return true; }),
     saveMatch: net((id, n, i) => { const c = rows.find((r) => r.id === id); if (n === c.log.length + 1) c.log.push({ s: i.s, r: i.r, b: i.b, o: i.o ? 'out' : '', f: i.f, x: i.x, w: i.w, d: i.d }); }),
+    saveDeals: net((id, d) => { rows.find((r) => r.id === id).deals = JSON.parse(JSON.stringify(d)); return true; }),
     careers: net(() => []),
   });
 })();

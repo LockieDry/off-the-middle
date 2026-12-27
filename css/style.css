@@ -116,6 +116,19 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #newCareer { margin-top: 14px; }
 #cName, #cCountry, #cPass, #newPass { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
 #cForm { margin: 0 0 10px; }
+.sponsors { margin: 14px 0; font-size: 15px; }
+.sponsors[hidden] { display: none; }
+.sponsors h2 { margin: 0 0 6px; }
+.sponsors p { margin: 6px 0; }
+.sponsors .bat { display: block; width: 100%; height: auto; }
+.sponsors ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.sponsors li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.sponsors li span { color: var(--dim); text-align: right; }
+.sponsors .deals { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0; }
+.sponsors .deals button { padding: 8px; text-align: left; display: flex; flex-direction: column; gap: 5px; border-color: rgba(240, 233, 210, .3); }
+.sponsors .deals button:hover { border-color: var(--willow); }
+.sponsors .deals canvas { width: 100%; height: auto; }
+.sponsors .deals small { color: var(--dim); font-size: 14px; }
 #passForm { margin-top: 14px; padding: 12px 14px; background: var(--board-2); border-radius: 4px; font-size: 15px; }
 #passForm div { display: flex; gap: 8px; margin-top: 8px; }
 #passForm input { flex: 1; min-width: 0; font-size: 16px; }

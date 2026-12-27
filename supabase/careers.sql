@@ -168,6 +168,8 @@ create extension if not exists pgcrypto with schema extensions;
 
 alter table public.careers add column if not exists pass text;
 alter table public.careers add column if not exists retired boolean not null default false;
+-- Sponsors signed: see js/sponsors.js. Only for show, so the rules aren't checked here.
+alter table public.careers add column if not exists deals jsonb not null default '[]'::jsonb;
 -- A name with a password belongs to one career.
 create unique index if not exists careers_login on public.careers (lower(name)) where pass is not null;
 
@@ -198,7 +200,7 @@ end $$;
 -- has it already or knows the password.
 create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'log', coalesce((
+  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
       'f', i.fours, 'x', i.sixes, 'w', i.won) order by i.match)
     from public.career_innings i where i.career = c.id), '[]'::json))
@@ -268,6 +270,18 @@ create or replace function public.retire_career(p_career uuid) returns boolean
 language sql security definer set search_path = '' as $$
   update public.careers set pass = null, retired = true where id = p_career returning true
 $$;
+
+create or replace function public.save_deals(p_career uuid, p_deals jsonb) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_deals is null or jsonb_typeof(p_deals) <> 'array' or length(p_deals::text) > 1000 then
+    raise exception 'Those deals can''t be saved';
+  end if;
+  update public.careers set deals = p_deals where id = p_career;
+  return found;
+end $$;
+revoke all on function public.save_deals(uuid, jsonb) from public;
+grant execute on function public.save_deals(uuid, jsonb) to anon, authenticated;
 
 revoke all on function public.career_name(text), public.career_hash(text) from public, anon, authenticated;
 revoke all on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),

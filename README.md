@@ -47,6 +47,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
+| Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
 | Bowlers and what they bowl | `js/bowling.js` |
 | How bowlers work the batter out, and how often they miss | `mix()` in `js/bowling.js`, `wit` and `stray` in `LEVELS` |
 | How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |
@@ -66,5 +67,6 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `node test/yorkers.js` how often bowlers land what they try,
 `node test/career.js` how long it takes to get to Test cricket (and that one career
 on two devices stays in step), `test/passwords.js` is a pretend database for trying
-career passwords in the browser, and
+career passwords in the browser, `node test/sponsors.js` checks sponsor deals and how
+full the bat gets, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

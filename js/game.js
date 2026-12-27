@@ -355,7 +355,8 @@
           keep();
         }
         const saved = await CK.Scores.loadCareer(c.id);
-        if (saved && resting()) {
+        const together = saved && resting();
+        if (together) {
           const changed = CK.Career.merge(c, saved);
           keep();
           if (c === this.career && this.phase === 'menu' && (changed || $('passForm').hidden !== (c.pass && !this.changing))) this.showCareer();
@@ -367,6 +368,7 @@
           c.sent++;
           keep();
         }
+        if (together && !CK.Sponsors.same(CK.Sponsors.tidy(c), saved.deals)) await CK.Scores.saveDeals(c.id, CK.Sponsors.tidy(c));
       } catch (e) { /* try again after the next match */ }
     }
 
@@ -404,6 +406,7 @@
       $('play').hidden = on && !c;
       $('play').textContent = !on ? 'Go out to bat' : c && c.live ? `Carry on batting, ${c.live.runs} not out` : 'Play the next match';
       if (!on || !c) return;
+      this.showSponsors($('menuSponsors'));
       $('cStage').textContent = `${c.name}, ${C.stageName(c)}`;
       $('cForm').textContent = this.selectors();
       const rows = C.STAGES.map((st, i) => [st.name, C.stats(c.log.filter((x) => x.s === i))]).filter(([, t]) => t.matches);
@@ -418,10 +421,79 @@
       $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}, ${plural(all.balls, 'ball')} faced.` : '';
     }
 
+    // The bat with its stickers, how each deal is going, and any offer to choose from.
+    showSponsors(box, news = []) {
+      const S = CK.Sponsors;
+      const c = this.career;
+      const offer = c && S.offer(c);
+      const deals = c ? S.active(c) : [];
+      box.hidden = !offer && !deals.length && !news.length;
+      const make = (tag, text, cls) => {
+        const el = document.createElement(tag);
+        if (text) el.textContent = text;
+        if (cls) el.className = cls;
+        return el;
+      };
+      box.replaceChildren();
+      if (box.hidden) return;
+      box.append(make('h2', 'Sponsors'));
+      for (const line of news) box.append(make('p', line));
+      if (deals.length) {
+        const bat = make('canvas', '', 'bat');
+        bat.setAttribute('role', 'img');
+        bat.setAttribute('aria-label', `The back of your bat, with stickers from ${deals.map((d) => d.sponsor.name).join(', ')}`);
+        S.picture(bat, deals);
+        const list = make('ul');
+        for (const d of deals) {
+          const li = make('li', d.sponsor.name);
+          li.append(make('span', d.runs >= d.ask ? 'Target made, staying on' : `${d.runs} of ${d.ask} runs, ${plural(d.left, 'match').replace('matchs', 'matches')} left`));
+          list.append(li);
+        }
+        box.append(bat, list);
+      }
+      if (!offer) return;
+      const who = offer.picks.length > 1 ? 'Two sponsors want' : 'A sponsor wants';
+      box.append(make('p', `${who} a sticker on your bat${offer.over ? ` in place of ${offer.over.sponsor.name}` : ''}. Make the runs in ${S.TERM} matches and they stay on.`));
+      const row = make('div', '', 'deals');
+      const choose = (id) => {
+        S.sign(c, id);
+        this.saveCareer();
+        this.showSponsors(box);
+        // Anything already on its way to the database left without this.
+        Promise.resolve(this.sending).then(() => c === this.career && this.sendCareer());
+      };
+      for (const s of offer.picks) {
+        const b = make('button');
+        b.type = 'button';
+        const art = make('canvas');
+        art.width = 300;
+        art.height = 140;
+        S.paint(art.getContext('2d'), s, 300, 140);
+        b.append(art, make('b', s.name), make('small', `Wants ${S.ask(s)} runs`));
+        b.addEventListener('click', () => choose(s.id));
+        row.append(b);
+      }
+      const no = make('button', 'Not this time', 'plain');
+      no.type = 'button';
+      no.addEventListener('click', () => choose(''));
+      box.append(row, no);
+    }
+
+    // What the sponsors made of the match just finished.
+    sponsorNews(before) {
+      const after = CK.Sponsors.active(this.career);
+      return before.map((d) => {
+        const now = after.find((x) => x.s === d.s);
+        if (!now) return `${d.sponsor.name} have ended your deal and taken their sticker off. They wanted ${d.ask} runs.`;
+        return now.terms > d.terms ? `${d.sponsor.name} are happy and staying on for another ${CK.Sponsors.TERM} matches.` : '';
+      }).filter(Boolean);
+    }
+
     endMatch() {
       const C = CK.Career;
       const c = this.career;
       const was = c.stage;
+      const deals = CK.Sponsors.active(c);
       const { m, result, move } = C.finish(c, this.rnd);
       this.saveCareer();
       this.phase = 'summary';
@@ -433,6 +505,7 @@
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}. Make runs there to win your place back in ${C.stageName(c, was)}.` : this.selectors();
       if (move > 0) this.sound.cheer(1);
+      this.showSponsors($('sumSponsors'), this.sponsorNews(deals));
       $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
       $('again').textContent = 'Next match';
@@ -616,6 +689,8 @@
         bowls: CK.BOWLERS.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
         pair: [0, 1], spell: [0, 0], end: 0,
       };
+      const deals = this.inCareer ? CK.Sponsors.active(this.career) : [];
+      this.R.stickers(deals.length ? CK.Sponsors.sheet(deals) : null);
       if (this.inCareer) {
         // One wicket, and pick up where you were if you left in the middle.
         const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
@@ -1114,6 +1189,7 @@
     endInnings() {
       if (this.inCareer) return this.endMatch();
       $('sumNews').textContent = '';
+      $('sumSponsors').hidden = true;
       $('again').textContent = 'Bat again';
       $('back').textContent = 'Change settings';
       const n = this.inn;

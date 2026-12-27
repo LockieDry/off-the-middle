@@ -202,13 +202,16 @@
     const top = V.mad(S, L, -(len - bat.toe));
     // Face sits just behind the ball at contact.
     const o = V.mad(top, N, -0.05);
-    R.add('blade', M4.basis(V.mul(W, width), V.mul(L, len), V.mul(N, 0.066), o), C.willow, { ...opt, spec: 0.12 });
+    const m = M4.basis(V.mul(W, width), V.mul(L, len), V.mul(N, 0.066), o);
+    R.add('blade', m, C.willow, { ...opt, spec: 0.12 });
+    R.decal = { m, alpha };
     const face = V.mad(o, N, 0.0335);
     const sticker = (y, h, w, c) => R.add('box', M4.basis(V.mul(W, width * w), V.mul(L, h), V.mul(N, 0.002), V.mad(face, L, y)), c, opt);
     sticker(0.13, 0.13, 0.62, [0.1, 0.32, 0.22]);
     sticker(0.13, 0.03, 0.62, [0.93, 0.89, 0.76]);
     const back = V.mad(o, N, -0.035);
-    R.add('box', M4.basis(V.mul(W, width * 0.42), V.mul(L, 0.16), V.mul(N, 0.012), V.mad(back, L, 0.16)), [0.1, 0.32, 0.22], opt);
+    // The maker's mark, until a sponsor wants the bat.
+    if (!R.art) R.add('box', M4.basis(V.mul(W, width * 0.42), V.mul(L, 0.16), V.mul(N, 0.012), V.mad(back, L, 0.16)), [0.1, 0.32, 0.22], opt);
     const grip = V.mad(o, L, -0.31);
     R.limb(V.mad(o, L, 0.03), grip, 0.0185, C.grip, opt);
     return { grip, neck: o };

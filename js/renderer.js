@@ -59,6 +59,24 @@
     o=vec4(tone(haze(c,length(uCam-vW))),vC.a);
   }`;
 
+  // Stickers on the back of the bat: a picture wrapped round the spine.
+  const DECAL_VS = `#version 300 es
+  layout(location=0) in vec3 aP; layout(location=1) in vec2 aT; uniform mat4 uVP,uM; out vec3 vW; out vec2 vT;
+  void main(){ vec4 w=uM*vec4(aP,1.); vW=w.xyz; vT=aT; gl_Position=uVP*w; }`;
+  const DECAL_FS = `#version 300 es
+  precision highp float; in vec3 vW; in vec2 vT; out vec4 o;
+  uniform sampler2D uArt; uniform vec3 uCam; uniform float uAlpha; ${COMMON}
+  void main(){
+    vec4 t=texture(uArt,vT); if(t.a<.01) discard;
+    vec3 v=normalize(uCam-vW), n=normalize(cross(dFdx(vW),dFdy(vW))); if(dot(n,v)<0.) n=-n;
+    vec3 a=pow(t.rgb/t.a,vec3(2.2));
+    vec3 amb=mix(vec3(.20,.25,.14),vec3(.46,.55,.68),n.y*.5+.5);
+    // Shaded more gently than the wood, so the lettering reads on both sides.
+    vec3 c=a*(amb+SUNC*(max(0.,dot(n,SUN))*.6+.34));
+    c+=SUNC*.10*pow(max(0.,dot(n,normalize(SUN+v))),30.);
+    float k=t.a*uAlpha; o=vec4(tone(c)*k,k);
+  }`;
+
   const QUAD_VS = `#version 300 es
   layout(location=0) in vec2 a; uniform mat4 uVP; out vec3 vW;
   void main(){ vW=vec3(a.x*260.,0.,a.y*260.); gl_Position=uVP*vec4(vW,1.); }`;
@@ -272,9 +290,22 @@
     return m;
   }
   // Bat blade: y 0 at the shoulder to 1 at the toe, flat face on +z, spine on -z.
+  const BLADE = [[0, 0.36, 0.55], [0.035, 0.78, 0.6], [0.09, 1, 0.62], [0.3, 1, 0.72], [0.62, 1, 1], [0.8, 1, 0.95], [0.94, 1, 0.6], [0.985, 0.93, 0.45], [1, 0.8, 0.38]];
+  // Its back again, a hair further out, with picture coordinates: x, y, z, u, v.
+  function bladeBack() {
+    const row = ([y, w, d]) => [[-w / 2, 0.42 - 0.36 * Math.min(1, d + 0.2)], [-w * 0.08, 0.5 - d], [w * 0.08, 0.5 - d], [w / 2, 0.42 - 0.36 * Math.min(1, d + 0.2)]]
+      .map(([x, z]) => [x, y, z - 0.035, x + 0.5, y]);
+    const rows = BLADE.slice(1).map(row);
+    const out = [];
+    for (let i = 0; i < rows.length - 1; i++)
+      for (let j = 0; j < 3; j++) {
+        const [a, b, c, d] = [rows[i][j], rows[i][j + 1], rows[i + 1][j + 1], rows[i + 1][j]];
+        for (const v of [a, b, d, b, c, d]) out.push(v); // cut the same way as the blade, or the wood shows through
+      }
+    return out;
+  }
   function blade() {
-    const S = [[0, 0.36, 0.55], [0.035, 0.78, 0.6], [0.09, 1, 0.62], [0.3, 1, 0.72], [0.62, 1, 1], [0.8, 1, 0.95], [0.94, 1, 0.6], [0.985, 0.93, 0.45], [1, 0.8, 0.38]];
-    const sec = S.map(([y, w, d]) => {
+    const sec = BLADE.map(([y, w, d]) => {
       const h = w / 2;
       return [[-h, y, 0.42], [-h * 0.9, y, 0.5], [h * 0.9, y, 0.5], [h, y, 0.42], [h, y, 0.42 - 0.36 * Math.min(1, d + 0.2)], [h * 0.16, y, 0.5 - d], [-h * 0.16, y, 0.5 - d], [-h, y, 0.42 - 0.36 * Math.min(1, d + 0.2)]];
     });
@@ -336,6 +367,7 @@
         stand: this.program(STAND_VS, STAND_FS),
         rib: this.program(RIB_VS, RIB_FS),
         copy: this.program(SKY_VS, COPY_FS),
+        decal: this.program(DECAL_VS, DECAL_FS),
       };
       const geo = { sphere: sphere(20, 14), capsule: capsule(12, 4), box: box(), cyl: cylinder(18), blade: blade() };
       this.lists = {};
@@ -347,6 +379,11 @@
       const st = stands();
       this.stand = this.vao([[0, 3, new Float32Array(st.pos)], [1, 3, new Float32Array(st.uv)]]);
       this.standN = st.n;
+      const bb = bladeBack();
+      this.back = this.vao([[0, 3, new Float32Array(bb.flatMap((v) => v.slice(0, 3)))], [1, 2, new Float32Array(bb.flatMap((v) => v.slice(3)))]]);
+      this.backN = bb.length;
+      this.art = null; // the stickers, if there are any
+      this.decal = null; // where the bat is this frame
       this.rib = gl.createVertexArray();
       this.ribBuf = gl.createBuffer();
       gl.bindVertexArray(this.rib);
@@ -377,6 +414,27 @@
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, 256, 256, 0, gl.RED, gl.UNSIGNED_BYTE, data);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    }
+
+    // Put a picture on the back of the bat, or take it off with null.
+    stickers(canvas) {
+      const gl = this.gl;
+      if (this.art) gl.deleteTexture(this.art);
+      this.art = null;
+      if (!canvas) return;
+      this.art = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, this.art);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const sharp = gl.getExtension('EXT_texture_filter_anisotropic');
+      if (sharp) gl.texParameterf(gl.TEXTURE_2D, sharp.TEXTURE_MAX_ANISOTROPY_EXT, 4);
     }
 
     // Is this view of the scenery, near enough to the dot, the one in `d`?
@@ -478,6 +536,7 @@
       gl.useProgram(p);
       if (u.uNoise) gl.uniform1i(u.uNoise, 0);
       if (u.uPic) gl.uniform1i(u.uPic, 1);
+      if (u.uArt) gl.uniform1i(u.uArt, 2);
       return { p, u };
     }
 
@@ -655,6 +714,20 @@
       gl.enable(gl.BLEND);
       gl.depthFunc(gl.LEQUAL);
       this.drawLists(['ghost']);
+
+      if (this.art && this.decal) {
+        pr = this.prog.decal;
+        gl.useProgram(pr.p);
+        gl.uniformMatrix4fv(pr.u.uVP, false, vp);
+        gl.uniformMatrix4fv(pr.u.uM, false, this.decal.m);
+        gl.uniform3fv(pr.u.uCam, cam.pos);
+        gl.uniform1f(pr.u.uAlpha, this.decal.alpha);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+        gl.bindVertexArray(this.back);
+        gl.drawArrays(gl.TRIANGLES, 0, this.backN);
+        gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      }
+      this.decal = null;
 
       if (this.ribData.length) {
         pr = this.prog.rib;

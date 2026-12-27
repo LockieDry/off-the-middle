@@ -38,6 +38,7 @@
     loadCareer: (id) => call('load_career', { p_career: id }),
     setPassword: (id, password) => call('set_career_password', { p_career: id, p_password: password }),
     retireCareer: (id) => call('retire_career', { p_career: id }),
+    saveDeals: (id, deals) => call('save_deals', { p_career: id, p_deals: deals }),
     // `n` is which match of the career this is, so sending one twice does no harm.
     saveMatch: (id, n, i) =>
       call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null }),

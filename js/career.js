@@ -27,7 +27,7 @@
   const C = { STAGES, COUNTRIES, LAST };
 
   // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against }
-  C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], live: null, id: null, sent: 0 });
+  C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], deals: [], live: null, id: null, sent: 0 });
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
 
@@ -189,7 +189,8 @@
   C.merge = function (c, saved) {
     c.id = saved.id;
     c.pass = !!saved.pass;
-    if (saved.log.length <= c.sent) return false;
+    const signed = CK.Sponsors.merge(c, saved.deals);
+    if (saved.log.length <= c.sent) return signed;
     const extra = saved.log.slice(c.sent);
     const mine = c.log.slice(c.sent);
     // A match can have arrived although the answer never came back: don't add it twice.
@@ -198,7 +199,7 @@
     const fresh = extra.length > k;
     const log = [...c.log.slice(0, c.sent + k), ...extra.slice(k), ...mine.slice(k)];
     c.sent = saved.log.length;
-    if (!fresh) return false;
+    if (!fresh) return signed;
     // Work the level out again from the start.
     c.log = [];
     c.stage = c.since = 0;
