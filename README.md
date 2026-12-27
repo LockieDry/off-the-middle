@@ -62,6 +62,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
 | Test matches: time, scoring, declarations | `js/testmatch.js` (check with `node test/testmatch.js`) |
+| World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
 | Bat raise for 50, helmet off for 100, and how long they last | `SALUTE` and `drawSalute` in `js/figures.js` |
 | Match fees and sponsor payments | `fee` in `js/career.js` and `PAY` in `js/sponsors.js`, and the same numbers in `supabase/careers.sql` |

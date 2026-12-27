@@ -196,6 +196,17 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 .leaders li th { color: var(--dim); }
 .leaders li td:first-child { padding-left: 0; text-align: left; white-space: nowrap; }
 .leaders li.me th { color: inherit; }
+.wtc[hidden] { display: none; }
+.wtc { margin: 14px 0; }
+.wtc p { margin: 6px 0; }
+.wtc table { width: 100%; font-size: 13px; }
+.wtc caption { text-align: left; padding: 4px 0; color: var(--willow); font-weight: 600; }
+.wtc td, .wtc th { padding: 3px 0 3px 4px; width: auto; text-align: right; color: inherit; }
+.wtc th { color: var(--dim); }
+.wtc td:first-child { text-align: left; white-space: nowrap; }
+.wtc td:last-child { font-weight: 600; }
+.wtc .me { background: var(--willow); color: var(--board); }
+.wtc .cut td { border-bottom: 1px solid var(--willow); }
 #update { position: sticky; top: 0; z-index: 1; margin-bottom: 16px; padding: 12px 14px; background: var(--willow); color: var(--board); border-radius: 4px; }
 #update[hidden] { display: none; }
 #update p { margin: 0; font-weight: 600; }
@@ -207,8 +218,8 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 .touch .set button, .touch .row button { min-height: 44px; }
 
 @media (max-width: 760px) {
-  .leaders li table { font-size: 12px; }
-  .leaders li td, .leaders li th { padding-left: 3px; }
+  .leaders li table, .wtc table { font-size: 12px; }
+  .leaders li td, .leaders li th, .wtc td, .wtc th { padding-left: 3px; }
   .cols { grid-template-columns: 1fr; gap: 14px; }
   .board { padding: 20px; }
   h1 { font-size: 30px; margin-bottom: 12px; }

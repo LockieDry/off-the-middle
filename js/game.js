@@ -416,7 +416,7 @@
       $('retire').textContent = 'Retire and start a new career';
       $('leave').textContent = 'Leave this career on this device';
       $('changePass').textContent = this.changing ? 'Keep my password' : 'Change password';
-      for (const id of ['sponsorFold', 'statsFold', 'accountFold']) $(id).hidden = !on || !c;
+      for (const id of ['sponsorFold', 'wtcFold', 'statsFold', 'accountFold']) $(id).hidden = !on || !c;
       $('login').hidden = !c || !c.pass;
       $('passNote').textContent = '';
       $('newPass').value = '';
@@ -438,7 +438,16 @@
       $('cStage').textContent = c.name;
       $('cSide').textContent = c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`;
       const T = CK.TestMatch;
-      $('cLive').textContent = c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : '';
+      const tests = c.stage === 3 || c.log.some((i) => i.s === 3);
+      const wtc = tests ? CK.Championship.view(c) : null;
+      const up = c.stage === 3 && wtc.next;
+      $('cLive').textContent = c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up)}` : '';
+      $('wtcFold').hidden = !tests;
+      if (tests) {
+        this.showWtc($('menuWtc'), wtc);
+        const p = wtc.rows.findIndex((r) => r.team === c.country);
+        $('wtcHint').textContent = wtc.champions ? `${wtc.champions.join(' and ')} won` : up && up.final ? 'In the final' : p >= 0 && wtc.rows[p].m ? `${c.country} ${['1st', '2nd', '3rd'][p] || `${p + 1}th`}` : wtc.years;
+      }
       this.showForm($('cForm'));
       const rows = C.STAGES.map((st, i) => [st.name, C.stats(c.log.filter((x) => x.s === i))]).filter(([, t]) => t.matches);
       const all = C.stats(c.log);
@@ -558,6 +567,39 @@
       }));
     }
 
+    // The World Test Championship table, with what just happened above it.
+    showWtc(box, v) {
+      const us = this.career.country;
+      const news = document.createElement('p');
+      const inIt = CK.Championship.member(us);
+      const said = v.news.slice();
+      if (!inIt) {
+        if (v.champions) said.push(`${v.champions.join(' and ')} ${v.champions.length > 1 ? 'shared it' : 'are the champions'}.`);
+        said.push(`As in real life, ${us} aren't in the championship, so your Tests don't count towards it.`);
+      }
+      news.textContent = said.join(' ');
+      const table = document.createElement('table');
+      table.createCaption().textContent = `World Test Championship ${v.years}${v.champions ? ', final table' : ''}`;
+      const head = table.createTHead().insertRow();
+      for (const h of ['', 'M', 'W', 'L', 'D', 'T', 'Ded', 'Pts', 'PCT']) {
+        const th = document.createElement('th');
+        th.textContent = h;
+        head.append(th);
+      }
+      const body = table.createTBody();
+      v.rows.forEach((r, i) => {
+        const tr = body.insertRow();
+        tr.className = `${r.team === us ? 'me' : ''}${i === 1 ? ' cut' : ''}`;
+        for (const x of [`${i + 1} ${r.team}`, r.m, r.w, r.l, r.d, r.t, r.ded, r.pts, r.m ? r.pct.toFixed(1) : '–']) tr.insertCell().textContent = x;
+      });
+      const key = document.createElement('p');
+      key.className = 'note';
+      key.textContent = 'Win 12 points, tie 6, draw 4. Ranked by percentage of possible points (PCT). Ded is points lost for slow over rates. The top two play the final at Lord\'s.';
+      box.replaceChildren(news, table, key);
+      news.hidden = !news.textContent;
+      box.hidden = false;
+    }
+
     // Between your two innings of a Test.
     showRest() {
       const m = this.career.live;
@@ -573,7 +615,7 @@
       $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. You're in next, at ${m.team} for ${m.wkts}.`;
       $('sumPay').textContent = '';
       $('sumForm').replaceChildren();
-      $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
+      $('sumWtc').hidden = $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
       $('again').textContent = 'Second innings';
       $('back').textContent = 'Carry on later';
@@ -599,6 +641,8 @@
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
+      $('sumWtc').hidden = true;
+      if (m.inns) this.showWtc($('sumWtc'), CK.Championship.view(c));
       this.showForm($('sumForm'));
       if (move > 0) this.sound.cheer(1);
       this.showPay(fee, paid);
@@ -870,7 +914,7 @@
         this.hud.over(m.all % 6 ? m.over : []);
         this.refresh();
         const T = CK.TestMatch;
-        const say = m.inns ? `${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : `You come in at ${m.team} for ${m.wkts}`)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
+        const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : `You come in at ${m.team} for ${m.wkts}`)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
         return this.hud.call(`Against ${m.against}`, say, '', 3200);
       }
       const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
@@ -1373,7 +1417,7 @@
       if (this.inCareer) return this.endMatch();
       this.showInnings(null);
       $('sumNews').textContent = '';
-      $('sumSponsors').hidden = true;
+      $('sumWtc').hidden = $('sumSponsors').hidden = true;
       $('sumPay').textContent = '';
       $('sumForm').replaceChildren();
       $('again').textContent = 'Bat again';

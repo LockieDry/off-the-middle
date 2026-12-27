@@ -28,7 +28,7 @@
   const C = { STAGES, COUNTRIES, LAST };
 
   // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against,
-  // d: longest six in metres, e: what sponsors paid, y: drawn, t: your second innings { r, b, o, f, x } }
+  // d: longest six in metres, e: what sponsors paid, y: drawn, z: tied, t: your second innings { r, b, o, f, x } }
   C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], deals: [], live: null, id: null, sent: 0 });
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
@@ -74,9 +74,11 @@
 
   C.open = function (c, rnd) {
     const st = STAGES[c.stage];
-    const against = rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
+    // Tests follow the championship's fixtures, if your country is in it.
+    const tie = c.stage === 3 ? CK.Championship.view(c).next : null;
+    const against = tie ? tie.against : rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
     const wkts = rnd.pick([1, 2, 2, 2, 3]);
-    if (c.stage === 3) return (c.live = CK.TestMatch.open({ stage: 3, against, pos: wkts }, c.country, rnd, MATES));
+    if (c.stage === 3) return (c.live = CK.TestMatch.open({ stage: 3, against, pos: wkts, tie }, c.country, rnd, MATES));
     const over = 4 + 3 * wkts + Math.floor(rnd() * 5);
     const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
     const overs = (2 * st.balls) / 6;
@@ -177,6 +179,7 @@
       const [a, b] = m.my;
       const i = { s: m.stage, r: a.r, b: a.b, o: a.o, f: a.f, x: a.x, w: m.end.won, v: m.against, d: Math.max(a.d, b ? b.d : 0), e: 0 };
       if (m.end.drawn) i.y = true;
+      else if (/tied/.test(m.end.text)) i.z = true;
       if (b) i.t = { r: b.r, b: b.b, o: b.o, f: b.f, x: b.x };
       return enter(c, i, m.end.text);
     }

@@ -1,5 +1,5 @@
 // Do Tests turn out like real ones?   node test/testmatch.js
-['math', 'sponsors', 'testmatch', 'career'].forEach((f) => require('../js/' + f));
+['math', 'sponsors', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
 const CK = globalThis.CK;
 const C = CK.Career;
 const T = CK.TestMatch;
