@@ -38,12 +38,14 @@
   // gets the big spot in the middle.
   const SPOTS = [[0.36, 0.69], [0.72, 0.94], [0.08, 0.33]];
 
+  const made = (i) => i.r + (i.t ? i.t.r : 0); // runs in a match, both innings of a Test
+
   // How one deal is going.
   function progress(d, log) {
     const s = by(d.s);
     const t = { ...d, sponsor: s, ask: ASK[s.tier], runs: 0, played: 0, terms: 0, alive: true };
     for (const i of log.slice(d.m)) {
-      t.runs += i.r;
+      t.runs += made(i);
       if (++t.played < TERM) continue;
       if (t.runs < t.ask) {
         t.alive = false;
@@ -84,7 +86,7 @@
     if (!n || (c.deals || []).some((d) => d.m === n)) return null;
     const last = c.log[n - 1];
     const have = S.active(c);
-    if (have.length && last.r < GOOD[last.s] && c.stage <= last.s) return null;
+    if (have.length && made(last) < GOOD[last.s] && c.stage <= last.s) return null;
     let k = SPOTS.findIndex((_, i) => !have.some((d) => d.k === i));
     let over = null;
     if (k < 0) {

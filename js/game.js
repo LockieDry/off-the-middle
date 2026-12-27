@@ -139,7 +139,7 @@
         $('best').textContent = b ? `Your best at this level: ${b}` : '';
         $('modeNote').textContent = {
           score: this.opts.level === 'backyard' ? '5 overs, 3 wickets. Most runs wins.' : 'Ten wickets, as many overs as you can last.',
-          career: 'One batter, one innings a match. Start at the local club and make enough runs to play Test cricket for your country.',
+          career: 'One batter. Start at the local club and make enough runs to play for your country in five-day Tests.',
           nets: 'Practice. Nothing counts.',
         }[this.opts.mode];
         if (this.boardFor !== this.boardKey) this.loadBoard($('menuBoard'), 5);
@@ -406,11 +406,13 @@
       $('passUser').value = c ? c.name : '';
       $('passWhy').textContent = this.changing ? 'New password, at least 6 characters.' : 'Set a password so you can carry this career on from any phone or computer. At least 6 characters, and not one you use anywhere else.';
       $('play').hidden = on && !c;
-      $('play').textContent = !on ? 'Go out to bat' : c && c.live ? `Carry on batting, ${c.live.runs} not out` : 'Play the next match';
+      $('play').textContent = !on ? 'Go out to bat' : c && c.live ? (c.live.wait ? 'Start your second innings' : `Carry on batting, ${c.live.runs} not out`) : 'Play the next match';
       if (!on || !c) return;
       this.showSponsors($('menuSponsors'));
       $('cStage').textContent = `${c.name}, ${C.stageName(c)}`;
-      $('cForm').textContent = this.selectors();
+      const T = CK.TestMatch;
+      const live = c.live && c.live.inns ? `You're in a Test against ${c.live.against}: day ${T.day(c.live)}, ${T.session(c.live)}. ${T.stand(c.live)}. ` : '';
+      $('cForm').textContent = live + this.selectors();
       const rows = C.STAGES.map((st, i) => [st.name, C.stats(c.log.filter((x) => x.s === i))]).filter(([, t]) => t.matches);
       const all = C.stats(c.log);
       if (rows.length !== 1) rows.push(['Career', all]);
@@ -420,7 +422,7 @@
         for (const v of [name, t.matches, t.runs, dp(t.average), dp(t.rate, 0), t.fifties, t.hundreds, t.matches ? `${t.best}${t.bestOut ? '' : '*'}` : '–']) tr.insertCell().textContent = v;
         return tr;
       }));
-      $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}, ${plural(all.balls, 'ball')} faced.` : '';
+      $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${all.draws ? `${plural(all.draws, 'draw')}, ` : ''}${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}, ${plural(all.balls, 'ball')} faced.` : '';
       const cash = C.money(c);
       const total = document.createElement('b');
       total.textContent = dollars(cash.total);
@@ -507,18 +509,62 @@
       }).filter(Boolean);
     }
 
+    // The innings of a Test so far, on the summary or the pause screen.
+    showInnings(m, table = $('sumInns')) {
+      table.hidden = !m;
+      if (table.id === 'sumInns') $('sumBoard').hidden = !!m && !m.end;
+      if (!m) return;
+      table.caption.textContent = m.end ? `Test match against ${m.against}` : `Test match, day ${CK.TestMatch.day(m)}, ${CK.TestMatch.session(m)}`;
+      table.tBodies[0].replaceChildren(...CK.TestMatch.card(m).map((i) => {
+        const tr = document.createElement('tr');
+        const who = tr.insertCell();
+        const small = document.createElement('small');
+        small.textContent = `${i.which} innings${i.you ? `, you made ${i.you}` : ''}`;
+        who.append(i.who, small);
+        const at = tr.insertCell();
+        const overs = document.createElement('small');
+        overs.textContent = `${i.overs} overs`;
+        at.append(i.score, overs);
+        return tr;
+      }));
+    }
+
+    // Between your two innings of a Test.
+    showRest() {
+      const m = this.career.live;
+      const a = m.my[m.my.length - 1];
+      this.saveCareer();
+      this.phase = 'summary';
+      this.input.unlock();
+      this.hud.hint('');
+      $('sumTotal').textContent = `${a.r}${a.o ? '' : ' not out'}`;
+      $('sumNote').textContent = `Off ${plural(a.b, 'ball')}${a.o ? `, ${a.o}` : ''}.${a.d ? ` Longest six ${a.d.toFixed(1)} m.` : ''}`;
+      this.showInnings(m);
+      $('sumNews').className = '';
+      $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. You're in next, at ${m.team} for ${m.wkts}.`;
+      $('sumPay').textContent = '';
+      $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
+      $('saveNote').textContent = '';
+      $('again').textContent = 'Second innings';
+      $('back').textContent = 'Carry on later';
+      this.screen('summary');
+    }
+
     endMatch() {
       const C = CK.Career;
       const c = this.career;
       const was = c.stage;
+      const T = CK.TestMatch;
+      if (C.rest(c.live, this.rnd)) return this.showRest();
       const deals = CK.Sponsors.active(c);
       const { m, result, move, fee, paid } = C.finish(c, this.rnd);
       this.saveCareer();
       this.phase = 'summary';
       this.input.unlock();
       this.hud.hint('');
-      $('sumTotal').textContent = `${m.runs}${m.out ? '' : ' not out'}`;
-      $('sumNote').textContent = `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
+      this.showInnings(m.inns ? m : null);
+      $('sumTotal').textContent = m.inns ? m.inns.filter((i) => i.you).map((i) => i.you).join(' and ') : `${m.runs}${m.out ? '' : ' not out'}`;
+      $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}. Make runs there to win your place back in ${C.stageName(c, was)}.` : this.selectors();
@@ -674,6 +720,9 @@
       // A full innings can be declared, to bank the score and stop.
       $('declare').hidden = this.opts.mode !== 'score' || this.opts.level === 'backyard' || !this.inn.balls;
       $('quit').textContent = this.opts.mode === 'score' ? 'Leave without saving' : this.inCareer ? 'Leave, and carry on later' : 'Leave the ground';
+      const test = this.inCareer && this.match.inns ? this.match : null;
+      this.showInnings(test, $('pauseInns'));
+      $('pauseStand').textContent = test ? `${CK.TestMatch.stand(test)}. You're ${test.runs} not out.` : '';
       this.screen('pauseBox');
       this.sync();
     }
@@ -719,6 +768,7 @@
         // One wicket, and pick up where you were if you left in the middle.
         const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
         this.match = m;
+        m.wait = false;
         const { runs, balls, fours, sixes } = m;
         Object.assign(this.inn, { runs, balls, fours, sixes, limit: { wkts: 1, balls: balls + CK.Career.left(m) } });
         Object.assign(this.inn.bats[0], { name: this.career.name, runs, balls, fours });
@@ -739,7 +789,8 @@
         if (CK.Career.ended(m)) return this.endInnings();
         this.hud.over(m.all % 6 ? m.over : []);
         this.refresh();
-        const say = m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
+        const T = CK.TestMatch;
+        const say = m.inns ? `${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : `You come in at ${m.team} for ${m.wkts}`)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
         return this.hud.call(`Against ${m.against}`, say, '', 3200);
       }
       const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
@@ -759,7 +810,14 @@
     // How old the innings is, in overs. In a match your partner faces some of them.
     age() {
       if (this.opts.mode === 'nets') return 10;
+      // A Test side takes a new ball every 80 overs.
+      if (this.inCareer && this.match.inns) return (CK.TestMatch.now(this.match).balls / 6) % 80;
       return this.inCareer ? this.match.all / 6 + 3 * this.match.start[1] : this.inn.balls / 6;
+    }
+
+    // How worn the pitch is, from 0 to 1, over the five days of a Test.
+    worn() {
+      return this.inCareer && this.match && this.match.inns ? clamp(this.match.gone / CK.TestMatch.FULL, 0, 1) : 0;
     }
 
     changeEnds() {
@@ -860,7 +918,7 @@
 
     release() {
       const overs = this.age();
-      this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel, book: this.book, men: this.men });
+      this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel, book: this.book, men: this.men, wear: this.worn() });
       this.ball.start = this.gt;
       this.bat.done = false;
       this.bat.best = null;
@@ -1203,7 +1261,11 @@
       else if (this.inCareer) {
         if (this.match.due) this.pending = () => {
           const said = this.partnerBats();
-          this.hud.call(`${this.match.team} for ${this.match.wkts}`, said, '', 3000);
+          const m = this.match;
+          const score = `${m.team} for ${m.wkts}`;
+          if (m.brk) this.hud.call(m.brk, `Day ${Math.ceil(m.gone / (CK.TestMatch.FULL / 5))}, ${score}. ${said}`, '', 3400);
+          else this.hud.call(score, said, '', 3000);
+          m.brk = '';
           if (CK.Career.ended(this.match)) this.endInnings();
         };
       } else if (n.balls % 6 === 0)
@@ -1229,6 +1291,7 @@
 
     endInnings() {
       if (this.inCareer) return this.endMatch();
+      this.showInnings(null);
       $('sumNews').textContent = '';
       $('sumSponsors').hidden = true;
       $('sumPay').textContent = '';
@@ -1271,6 +1334,20 @@
       const w = n.bowls.find((x) => x.b === this.bowler);
       if (this.inCareer) {
         const m = this.match;
+        if (m.inns) {
+          const T = CK.TestMatch;
+          const lead = T.lead(m);
+          const overs = Math.ceil(T.left(m) / 6);
+          this.hud.board(
+            [['You', m.runs], [m.us, `${m.team}/${m.wkts}`], ['Overs left', overs]],
+            [[T.which(m), `Day ${T.day(m)}, ${T.session(m)}`, true],
+              m.target ? [`Chasing ${m.target}`, `${Math.max(0, m.target - m.team)} to win`, true]
+                : m.inns.length === 1 ? ['Batting first', `v ${m.against}`, true]
+                : lead ? [`${lead < 0 ? 'Behind' : 'Ahead of'} ${m.against}`, `by ${Math.abs(lead)}`, true] : ['Scores level', `v ${m.against}`, true],
+              ['With you', m.mate], [this.bowler.name, this.bowler.style]]
+          );
+          return;
+        }
         this.hud.board(
           [['Runs', m.runs], ['Balls left', CK.Career.left(m)], ['Team', `${m.team}/${m.wkts}`]],
           [m.target ? ['To win', `${Math.max(0, m.target - m.team)} more`, true] : ['Against', m.against, true], ['With you', m.mate], [this.bowler.name, this.bowler.style]]
@@ -1491,7 +1568,7 @@
       CK.drawStumps(R, P.STUMPS_Z, this.broken && !this.broken.far ? this.broken : null);
       CK.drawStumps(R, P.STUMPS_FAR, this.broken && this.broken.far ? this.broken : null);
       R.cheer += (clamp(1 - (this.time - (this.cheerT ?? -99)) / 2.6, 0, 1) - R.cheer) * ease(dt, 0.15);
-      R.wear = this.opts.mode === 'nets' || !this.inn ? 0.35 : clamp(this.inn.balls / 360, 0, 1);
+      R.wear = this.opts.mode === 'nets' || !this.inn ? 0.35 : this.inCareer && this.match && this.match.inns ? this.worn() : clamp(this.inn.balls / 360, 0, 1);
 
       const playing = this.phase !== 'menu' && this.phase !== 'summary';
       this.drawField(dt, playing);

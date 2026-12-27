@@ -1,9 +1,9 @@
 // Career mode: one batter, from the local club to Test cricket.
 //
-// You bat once a match, until you are out or the overs run out. The strike changes as
-// in any match: when your partner is facing, those balls happen off screen. So there
-// is a real score and a real result. The
-// selectors go on your last five innings at the level you are at.
+// You bat once a match, until you are out or the overs run out. Tests are the full five
+// days, with two innings: see js/testmatch.js. The strike changes as in any match: when
+// your partner is facing, those balls happen off screen. So there is a real score and a
+// real result. The selectors go on your last five innings at the level you are at.
 //
 // The log of innings is the only record; every statistic is worked out from it. The
 // promotion rule is repeated in supabase/careers.sql: change both together.
@@ -14,7 +14,7 @@
   // `need`: runs in the last five innings to be picked for the next level.
   // `floor`: fewer than this in five innings and you are dropped.
   // `fee`: what you are paid for a match, in dollars.
-  // `balls`: the most you can face in an innings. `par`: an over from the others.
+  // `balls`: the most you can face in an innings (not in a five-day Test). `par`: an over from the others.
   const STAGES = [
     { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
     { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
@@ -28,23 +28,27 @@
   const C = { STAGES, COUNTRIES, LAST };
 
   // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against,
-  // d: longest six in metres, e: what sponsors paid }
+  // d: longest six in metres, e: what sponsors paid, y: drawn, t: your second innings { r, b, o, f, x } }
   C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], deals: [], live: null, id: null, sent: 0 });
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
 
   // Innings the selectors are looking at: the latest ones since you got to this level.
-  C.form = (c) => c.log.slice(Math.max(c.since, c.log.length - LAST)).map((i) => i.r);
+  const both = (log) => log.flatMap((i) => (i.t ? [i, i.t] : [i]));
+  C.form = (c) => both(c.log.slice(Math.max(c.since, c.log.length - LAST))).slice(-LAST).map((i) => i.r);
 
   C.stats = function (list) {
-    const t = { matches: list.length, outs: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, ducks: 0, wins: 0, best: 0, bestOut: true };
+    const t = { matches: list.length, outs: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, ducks: 0, wins: 0, draws: 0, best: 0, bestOut: true };
     for (const i of list) {
+      t.wins += i.w ? 1 : 0;
+      t.draws += i.y ? 1 : 0;
+    }
+    for (const i of both(list)) {
       t.outs += i.o ? 1 : 0;
       t.runs += i.r;
       t.balls += i.b;
       t.fours += i.f;
       t.sixes += i.x;
-      t.wins += i.w ? 1 : 0;
       t.hundreds += i.r >= 100 ? 1 : 0;
       t.fifties += i.r >= 50 && i.r < 100 ? 1 : 0;
       t.ducks += i.o && !i.r ? 1 : 0;
@@ -72,6 +76,7 @@
     const st = STAGES[c.stage];
     const against = rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
     const wkts = rnd.pick([1, 2, 2, 2, 3]);
+    if (c.stage === 3) return (c.live = CK.TestMatch.open({ stage: 3, against, pos: wkts }, c.country, rnd, MATES));
     const over = 4 + 3 * wkts + Math.floor(rnd() * 5);
     const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
     const overs = (2 * st.balls) / 6;
@@ -92,8 +97,11 @@
   // `all` counts every ball since you came in, `over` is the current over so far.
   function bowled(m, runs, out) {
     m.all++;
-    m.team += runs;
-    m.wkts += out ? 1 : 0;
+    if (m.inns) CK.TestMatch.add(m, runs, out);
+    else {
+      m.team += runs;
+      m.wkts += out ? 1 : 0;
+    }
     if (m.all % 6 === 1) m.over = [];
     m.over.push(out ? 'W' : runs ? String(runs) : '•');
     if (runs % 2) m.strike = !m.strike;
@@ -115,7 +123,7 @@
   // Your partner faces until you are back on strike. Returns what happened, in a few
   // words, and how many overs ended on the way.
   C.others = function (m, rnd) {
-    const st = STAGES[m.stage];
+    const st = m.inns ? CK.TestMatch.mood(m) : STAGES[m.stage];
     const k = st.rate / 3.9;
     let overs = m.all % 6 === 0 ? 1 : 0;
     let faced = 0;
@@ -141,6 +149,8 @@
     const back = 'You\'re back on strike';
     const said = m.target && m.team >= m.target ? `${m.mate} hits the winning runs`
       : m.wkts >= 10 ? `${gone}, and that's the innings`
+      : m.inns && CK.TestMatch.now(m).dec ? 'Your captain declares'
+      : C.ended(m) ? 'Time\'s up'
       : gone ? `${gone}. ${m.mate} comes in, and you're on strike`
       : faced ? `${m.mate} faces ${faced} ball${faced === 1 ? '' : 's'}, makes ${runs}. ${back}`
       : 'End of the over. You keep the strike';
@@ -153,12 +163,23 @@
     return Object.assign(m, { all: 12 * Math.floor(m.balls / 6) + (m.balls % 6), over: [], strike: true, due: false });
   };
 
-  C.left = (m) => STAGES[m.stage].balls - m.balls;
-  C.ended = (m) => !!(m.out || m.wkts >= 10 || C.left(m) <= 0 || (m.target && m.team >= m.target));
+  C.left = (m) => (m.inns ? CK.TestMatch.left(m) : STAGES[m.stage].balls - m.balls);
+  C.ended = (m) => (m.inns ? !!m.out || CK.TestMatch.over(m) : !!(m.out || m.wkts >= 10 || C.left(m) <= 0 || (m.target && m.team >= m.target)));
+
+  // Your innings in a Test is over. True if you will bat again: then `wait` is set until
+  // you go out there.
+  C.rest = (m, rnd) => !!m.inns && (m.wait = CK.TestMatch.rest(m, rnd, MATES));
 
   // Play out the rest, enter it in the log, and see what the selectors think.
   C.finish = function (c, rnd) {
     const m = c.live;
+    if (m.inns) {
+      const [a, b] = m.my;
+      const i = { s: m.stage, r: a.r, b: a.b, o: a.o, f: a.f, x: a.x, w: m.end.won, v: m.against, d: Math.max(a.d, b ? b.d : 0), e: 0 };
+      if (m.end.drawn) i.y = true;
+      if (b) i.t = { r: b.r, b: b.b, o: b.o, f: b.f, x: b.x };
+      return enter(c, i, m.end.text);
+    }
     const st = STAGES[m.stage];
     let overs = Math.ceil((2 * C.left(m)) / 6);
     while (overs-- > 0 && m.wkts < 10 && !(m.target && m.team >= m.target)) {
@@ -172,14 +193,19 @@
     const result = tied ? `Match tied with ${m.against}`
       : m.target ? (won ? `Beat ${m.against} by ${by(10 - m.wkts, 'wicket')}` : `Lost to ${m.against} by ${by(m.theirs - m.team, 'run')}`)
       : won ? `Beat ${m.against} by ${by(m.team - m.theirs, 'run')}` : `Lost to ${m.against}, who passed your ${m.team}`;
-    const deals = CK.Sponsors.active(c);
     const i = { s: m.stage, r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, w: won, v: m.against, d: m.longest || 0, e: 0 };
+    return enter(c, i, result);
+  };
+
+  function enter(c, i, result) {
+    const m = c.live;
+    const deals = CK.Sponsors.active(c);
     c.log.push(i);
     const paid = CK.Sponsors.owed(deals, c);
     i.e = paid.reduce((a, p) => a + p.match + p.bonus, 0);
     c.live = null;
-    return { m, won, result, fee: st.fee, paid, move: C.review(c) };
-  };
+    return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c) };
+  }
 
   // 1 = picked for the next level, -1 = dropped, 0 = as you were.
   C.review = function (c) {
@@ -195,7 +221,8 @@
   };
 
   // ---- the same career on two devices ---------------------------------------------
-  const same = (a, b) => a.r === b.r && a.b === b.b && a.f === b.f && a.x === b.x && !a.o === !b.o && !!a.w === !!b.w;
+  const alike = (a, b) => a.r === b.r && a.b === b.b && a.f === b.f && a.x === b.x && !a.o === !b.o;
+  const same = (a, b) => alike(a, b) && !!a.w === !!b.w && !!a.y === !!b.y && !a.t === !b.t && (!a.t || alike(a.t, b.t));
 
   // Bring in what the database has. Matches played elsewhere come first, then any
   // played here that haven't been sent. Returns true if anything changed.

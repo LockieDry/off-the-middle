@@ -71,7 +71,7 @@
     return Object.keys(w)[0];
   };
 
-  // Pick a delivery. `state` = { level, over, rnd, book, men }.
+  // Pick a delivery. `state` = { level, over, rnd, book, men, wear }. A worn pitch (up to 1) turns more.
   CK.planDelivery = function (bowler, state) {
     const { level, rnd } = state;
     const age = clamp(1 - (state.over || 0) / 70, 0.4, 1);
@@ -89,7 +89,7 @@
     if (bowler.spin) {
       const googly = rnd() < (bowler.wrong || 0);
       const s = bowler.spin * (googly ? -1 : 1);
-      spec.turn = s * bowler.turn * DEG * level.move * rnd.range(0.55, 1.35);
+      spec.turn = s * bowler.turn * (1 + 0.3 * (state.wear || 0)) * DEG * level.move * rnd.range(0.55, 1.35);
       spec.curve = -s * bowler.drift * level.move * rnd.range(0.4, 1.2);
       spec.dip = bowler.dip * rnd.range(0.6, 1.2);
       spec.eb = 0.62;

@@ -142,6 +142,13 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #cTable thead th { color: var(--dim); }
 #cTable tr > :first-child { text-align: left; }
 #cTable tr.all { border-top: 1px solid rgba(240, 233, 210, .25); font-weight: 600; }
+#pauseStand:empty { display: none; }
+#pauseStand { margin: 0 0 14px; }
+.innings { margin: 0 0 14px; }
+.innings caption { text-align: left; padding: 0 0 6px; color: var(--willow); font-weight: 600; }
+.innings td { width: auto; }
+.innings td:last-child { text-align: right; }
+.innings small { display: block; color: var(--dim); }
 #sumNews { margin: 0 0 16px; padding: 10px 14px; background: var(--board-2); border-radius: 4px; }
 #sumNews.up { background: var(--willow); color: var(--board); font-size: 19px; font-weight: 600; }
 #sumNews:empty { display: none; }

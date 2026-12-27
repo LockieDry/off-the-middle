@@ -31,6 +31,13 @@ create table if not exists public.career_innings (
 );
 alter table public.career_innings add column if not exists longest numeric(4, 1); -- the longest six, in metres
 alter table public.career_innings add column if not exists sponsors int not null default 0; -- what sponsors paid, in dollars
+-- Tests are two innings and can be drawn. The second innings is empty if there wasn't one.
+alter table public.career_innings add column if not exists drawn boolean not null default false;
+alter table public.career_innings add column if not exists runs2 int;
+alter table public.career_innings add column if not exists balls2 int;
+alter table public.career_innings add column if not exists is_out2 boolean;
+alter table public.career_innings add column if not exists fours2 int;
+alter table public.career_innings add column if not exists sixes2 int;
 
 alter table public.careers enable row level security;
 alter table public.career_innings enable row level security;
@@ -56,12 +63,26 @@ begin
   return new_id;
 end $$;
 
+-- Could an innings have gone like that?
+create or replace function public.innings_ok(p_runs int, p_balls int, p_out boolean, p_fours int, p_sixes int, p_most int) returns boolean
+language sql immutable set search_path = '' as $$
+  select coalesce(p_out is not null and p_runs >= 0 and p_fours >= 0 and p_sixes >= 0
+    and p_balls between 1 and p_most
+    and p_fours + p_sixes <= p_balls
+    and 4 * p_fours + 6 * p_sixes <= p_runs
+    and p_runs <= 4 * p_fours + 6 * p_sixes + 4 * (p_balls - p_fours - p_sixes), false)
+$$;
+revoke all on function public.innings_ok(int, int, boolean, int, int, int) from public, anon, authenticated;
+
 -- Returns the level the player is at afterwards.
 drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean);
 drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric);
+drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int);
 create or replace function public.save_match(
   p_career uuid, p_match int, p_runs int, p_balls int, p_out boolean, p_fours int, p_sixes int, p_won boolean,
-  p_longest numeric default null, p_sponsors int default 0
+  p_longest numeric default null, p_sponsors int default 0,
+  p_drawn boolean default false, p_runs2 int default null, p_balls2 int default null, p_out2 boolean default null,
+  p_fours2 int default null, p_sixes2 int default null
 ) returns int
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -81,29 +102,33 @@ begin
   if p_match is distinct from c.matches + 1 then
     raise exception 'A match is missing';
   end if;
-  if p_runs is null or p_balls is null or p_out is null or p_fours is null or p_sixes is null or p_won is null
-    or p_runs < 0 or p_fours < 0 or p_sixes < 0
-    or p_balls not between 1 and (array[48, 60, 90, 120])[c.stage + 1]
-    or p_fours + p_sixes > p_balls
-    or 4 * p_fours + 6 * p_sixes > p_runs
-    or p_runs > 4 * p_fours + 6 * p_sixes + 4 * (p_balls - p_fours - p_sixes)
+  -- A Test innings can be as long as there is time for; the check below is what stops
+  -- anyone making one up.
+  if p_won is null or p_drawn is null
+    or not public.innings_ok(p_runs, p_balls, p_out, p_fours, p_sixes, (array[48, 60, 90, 1500])[c.stage + 1])
+    or (c.stage < 3 and (p_drawn or p_balls2 is not null))
+    or (p_drawn and p_won)
+    or (p_balls2 is not null and not public.innings_ok(p_runs2, p_balls2, p_out2, p_fours2, p_sixes2, 1500))
   then
     raise exception 'That innings does not add up';
   end if;
   -- Every ball of the career has to fit in the time since it began. Matches played
   -- without a connection can arrive together.
-  select coalesce(sum(balls), 0) + p_balls into faced from public.career_innings where career = c.id;
+  select coalesce(sum(balls + coalesce(balls2, 0)), 0) + p_balls + coalesce(p_balls2, 0) into faced from public.career_innings where career = c.id;
   if now() - c.created_at < faced * interval '2.5 seconds' then
     raise exception 'Too soon for that many balls';
   end if;
   -- Three sponsors as big as the highest level reached, all paying a bonus, is the most
   -- there can be: 7.8 times PAY in js/sponsors.js.
   select greatest(c.stage, coalesce(max(stage), 0)) into top from public.career_innings where career = c.id;
-  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won, longest, sponsors)
-    values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won, public.six_length(p_longest, p_sixes),
-      least(greatest(coalesce(p_sponsors, 0), 0), (array[780, 3900, 31200, 195000])[top + 1]));
+  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won, longest, sponsors, drawn, runs2, balls2, is_out2, fours2, sixes2)
+    values (c.id, p_match, c.stage, p_runs, p_balls, p_out, p_fours, p_sixes, p_won, public.six_length(p_longest, p_sixes + case when p_balls2 is null then 0 else p_sixes2 end),
+      least(greatest(coalesce(p_sponsors, 0), 0), (array[780, 3900, 31200, 195000])[top + 1]), p_drawn,
+      case when p_balls2 is not null then p_runs2 end, p_balls2, case when p_balls2 is not null then p_out2 end,
+      case when p_balls2 is not null then p_fours2 end, case when p_balls2 is not null then p_sixes2 end);
   select sum(f.runs), count(*) into form, innings from (
-    select i.runs from public.career_innings i where i.career = c.id and i.match > c.since order by i.match desc limit 5
+    select e.runs from public.career_innings i, lateral (values (1, i.runs), (2, i.runs2)) e(nth, runs)
+    where i.career = c.id and i.match > c.since and e.runs is not null order by i.match desc, e.nth desc limit 5
   ) f;
   if c.stage < 3 and form >= (array[90, 115, 145])[c.stage + 1] then
     c.stage := c.stage + 1;
@@ -122,12 +147,14 @@ returns table (place bigint, name text, country text, stage int, matches int, ru
 language sql stable security definer set search_path = '' as $$
   with t as (
     select c.name, c.country, c.stage, c.matches, c.created_at,
-      sum(i.runs) as runs,
-      round(sum(i.runs)::numeric / nullif(count(*) filter (where i.is_out), 0), 2) as average,
-      max(i.runs) as best,
-      count(*) filter (where i.runs between 50 and 99) as fifties,
-      count(*) filter (where i.runs >= 100) as hundreds
-    from public.careers c join public.career_innings i on i.career = c.id
+      sum(e.runs) as runs,
+      round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,
+      max(e.runs) as best,
+      count(*) filter (where e.runs between 50 and 99) as fifties,
+      count(*) filter (where e.runs >= 100) as hundreds
+    from public.careers c join public.career_innings i on i.career = c.id,
+      lateral (values (i.runs, i.is_out), (i.runs2, i.is_out2)) e(runs, is_out)
+    where e.runs is not null
     group by c.id
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.stage desc, t.runs desc, t.created_at
@@ -139,9 +166,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 revoke all on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int) from public;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) from public;
 grant execute on function public.start_career(text, text), public.career_board(int),
-  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int) to anon, authenticated;
+  public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) to anon, authenticated;
 
 -- The longest six each name has hit, at any level or in a career. `stage` is set for
 -- careers, `level` for high score innings.
@@ -229,7 +256,8 @@ create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
   select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
-      'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors) order by i.match)
+      'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors, 'y', i.drawn,
+      't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', case when i.is_out2 then 'out' else '' end, 'f', i.fours2, 'x', i.sixes2) end) order by i.match)
     from public.career_innings i where i.career = c.id), '[]'::json))
   from public.careers c where c.id = p_career
 $$;

@@ -42,6 +42,8 @@
     saveDeals: (id, deals) => call('save_deals', { p_career: id, p_deals: deals }),
     // `n` is which match of the career this is, so sending one twice does no harm.
     saveMatch: (id, n, i) =>
-      call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null, p_sponsors: i.e || 0 }),
+      call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null, p_sponsors: i.e || 0,
+        ...(i.y && { p_drawn: true }),
+        ...(i.t && { p_runs2: i.t.r, p_balls2: i.t.b, p_out2: !!i.t.o, p_fours2: i.t.f, p_sixes2: i.t.x }) }),
   };
 })(window);

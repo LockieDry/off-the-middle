@@ -1,7 +1,7 @@
 // How long does it take to get to Test cricket?   node test/career.js
 // Runs careers for batters of different ability, using how each does ball by ball
 // in test/sim.js (runs a ball while in, chance of getting out).
-['math', 'physics', 'sponsors', 'career'].forEach((f) => require('../js/' + f));
+['math', 'physics', 'sponsors', 'testmatch', 'career'].forEach((f) => require('../js/' + f));
 const CK = globalThis.CK;
 const C = CK.Career;
 // chance of [out, four, one] per ball at each stage
@@ -51,7 +51,8 @@ for (const who in WHO) {
     for (let g = 0; g < 80; g++) {
       const m = C.open(c, rnd);
       const [o, f, s] = WHO[who][c.stage];
-      while (!C.ended(m)) {
+      // Tests have a second innings.
+      while (!C.ended(m) || C.rest(m, rnd)) {
         const r = rnd();
         if (r < o) C.ball(m, 0, 'b');
         else if (r < o + f) C.ball(m, 4, '', true);
@@ -74,7 +75,7 @@ for (const who in WHO) {
     if (first) reach.push(first);
     c.log.forEach((i) => at[i.s].push(i));
     const t = C.stats(c.log);
-    if (t.runs !== c.log.reduce((a, i) => a + i.r, 0) || t.matches !== 80) throw new Error('stats');
+    if (t.runs !== c.log.reduce((a, i) => a + i.r + (i.t ? i.t.r : 0), 0) || t.matches !== 80) throw new Error('stats');
   }
   reach.sort((a, b) => a - b);
   console.log(`${who.padEnd(9)} reached Tests ${reach.length / 2}% of careers, typically after ${reach[reach.length >> 1] || '-'} matches; after 80 matches at ${end.map((n, i) => `${C.STAGES[i].name} ${n / 2}%`).join(', ')}; won ${Math.round((100 * wins) / games)}%; you face ${Math.round((100 * faced) / all)}% of balls; averages ${at.map((l) => (l.length ? C.stats(l).average.toFixed(0) : '-')).join('/')}; dropped ${(drops / 200).toFixed(1)} times`);
