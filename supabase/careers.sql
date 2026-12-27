@@ -142,11 +142,13 @@ begin
 end $$;
 
 -- One row per name: that player's best career. Highest level first, then most runs.
+-- `levels` is the record at each level played, highest first.
+drop function if exists public.career_board(int);
 create or replace function public.career_board(p_limit int default 10)
-returns table (place bigint, name text, country text, stage int, matches int, runs bigint, average numeric, best int, fifties bigint, hundreds bigint)
+returns table (place bigint, name text, country text, stage int, matches int, runs bigint, average numeric, best int, fifties bigint, hundreds bigint, levels json)
 language sql stable security definer set search_path = '' as $$
   with t as (
-    select c.name, c.country, c.stage, c.matches, c.created_at,
+    select c.id, c.name, c.country, c.stage, c.matches, c.created_at,
       sum(e.runs) as runs,
       round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,
       max(e.runs) as best,
@@ -159,7 +161,19 @@ language sql stable security definer set search_path = '' as $$
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.stage desc, t.runs desc, t.created_at
   )
-  select row_number() over (order by o.stage desc, o.runs desc, o.created_at), o.name, o.country, o.stage, o.matches, o.runs, o.average, o.best, o.fifties, o.hundreds
+  select row_number() over (order by o.stage desc, o.runs desc, o.created_at), o.name, o.country, o.stage, o.matches, o.runs, o.average, o.best, o.fifties, o.hundreds, (
+    select json_agg(l order by l.stage desc) from (
+      select i.stage, count(distinct i.match) as matches, sum(e.runs) as runs,
+        round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,
+        max(e.runs) as best,
+        coalesce(max(e.runs) filter (where not e.is_out) = max(e.runs), false) as best_not_out,
+        round(100.0 * sum(e.runs) / nullif(sum(e.balls), 0), 1) as rate,
+        count(*) filter (where e.runs between 50 and 99) as fifties,
+        count(*) filter (where e.runs >= 100) as hundreds
+      from public.career_innings i, lateral (values (i.runs, i.balls, i.is_out), (i.runs2, i.balls2, i.is_out2)) e(runs, balls, is_out)
+      where i.career = o.id and e.runs is not null
+      group by i.stage
+    ) l)
   from one o
   order by 1
   limit least(greatest(p_limit, 1), 100)

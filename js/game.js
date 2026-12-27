@@ -174,6 +174,7 @@
         if (this.opts.mode === 'score' && this.inn && this.inn.balls && this.phase !== 'menu' && this.phase !== 'summary') e.preventDefault();
       });
       $('again').addEventListener('click', () => this.start());
+      $('updateBtn').addEventListener('click', () => this.update());
       $('saveForm').addEventListener('submit', (e) => {
         e.preventDefault();
         this.saveScore();
@@ -577,6 +578,7 @@
       $('again').textContent = 'Second innings';
       $('back').textContent = 'Carry on later';
       this.screen('summary');
+      this.offerUpdate();
     }
 
     endMatch() {
@@ -606,6 +608,7 @@
       $('again').textContent = 'Next match';
       $('back').textContent = 'My career';
       this.screen('summary');
+      this.offerUpdate();
       this.boardFor = null;
       const show = () => this.phase === 'summary' && this.inCareer && this.loadBoard($('sumBoard'), 10, c.name);
       this.sendCareer().then(show);
@@ -614,6 +617,24 @@
     // ---- leaderboards ---------------------------------------------------------
     get boardKey() {
       return this.board === 'sixes' ? 'sixes' : this.board === 'money' && this.inCareer ? 'money' : this.inCareer ? 'career' : this.opts.level;
+    }
+
+    // Batting averages the way scorecard sites set them out: a row for each level played.
+    levelTable(levels) {
+      const table = document.createElement('table');
+      const head = table.createTHead().insertRow();
+      for (const h of ['', 'Mat', 'Runs', 'HS', 'Ave', 'SR', '100', '50']) {
+        const th = document.createElement('th');
+        th.textContent = h;
+        head.append(th);
+      }
+      const body = table.createTBody();
+      for (const l of levels) {
+        const tr = body.insertRow();
+        const ave = l.average === null ? '–' : (+l.average).toFixed(1);
+        for (const v of [CK.Career.STAGES[l.stage].name, l.matches, l.runs, `${l.best}${l.best_not_out ? '*' : ''}`, ave, Math.round(l.rate), l.hundreds, l.fifties]) tr.insertCell().textContent = v;
+      }
+      return table;
     }
 
     async loadBoard(box, n, mine) {
@@ -649,7 +670,9 @@
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
             : rich ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}`
-            : career
+            : career && r.levels
+            ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}`
+            : career // the database hasn't got the record by level yet
             ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}`
             : `${r.balls} balls`;
           for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
@@ -658,6 +681,7 @@
             el.textContent = text;
             li.append(el);
           }
+          if (career && r.levels) li.append(this.levelTable(r.levels));
           return li;
         }));
       } catch (e) {
@@ -665,6 +689,30 @@
         note.textContent = "Can't reach the leaderboard right now.";
         if (small) this.boardFor = null; // try again next time
       }
+    }
+
+    // After a match, offer the new version if one has been published.
+    async offerUpdate() {
+      $('update').hidden = true;
+      if (!(await CK.Update.ready()) || this.phase !== 'summary') return;
+      $('updateNote').textContent = 'A new version of the game is out.';
+      $('updateBtn').textContent = 'Refresh to update';
+      $('updateBtn').disabled = false;
+      this.warned = false;
+      $('update').hidden = false;
+    }
+
+    // Careers are already saved on this device. A high score isn't until its form is sent.
+    update() {
+      if (!$('saveForm').hidden && !this.warned) {
+        this.warned = true;
+        $('updateNote').textContent = 'Save your score first, or refreshing will lose it.';
+        $('updateBtn').textContent = 'Refresh without saving';
+        return;
+      }
+      $('updateBtn').disabled = true;
+      $('updateBtn').textContent = 'Updating…';
+      CK.Update.go();
     }
 
     async saveScore() {
@@ -685,6 +733,7 @@
         const place = await CK.Scores.save(id, name, n);
         if (n !== this.inn || this.phase !== 'summary') return;
         $('saveForm').hidden = true;
+        if (this.warned) this.offerUpdate();
         note.textContent = place ? `Saved. ${name} is number ${place} on the ${this.level.name} leaderboard.` : 'Saved.';
         this.boardFor = null;
         this.board = 'runs';
@@ -1349,6 +1398,7 @@
       $('saveBtn').disabled = false;
       $('who').value = this.opts.name;
       this.screen('summary');
+      this.offerUpdate();
       this.loadBoard($('sumBoard'), 10, this.opts.name);
       $('who').focus();
     }

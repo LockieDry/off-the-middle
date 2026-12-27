@@ -191,6 +191,15 @@ th { text-align: left; font-weight: 400; color: var(--dim); }
 td, th { padding: 3px 0; }
 td:nth-child(2) { color: var(--dim); }
 td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
+.leaders li table { grid-column: 1 / -1; width: 100%; margin: 2px 0 4px; font-size: 13px; }
+.leaders li td, .leaders li th { padding: 2px 0 2px 6px; width: auto; text-align: right; color: inherit; }
+.leaders li th { color: var(--dim); }
+.leaders li td:first-child { padding-left: 0; text-align: left; white-space: nowrap; }
+.leaders li.me th { color: inherit; }
+#update { position: sticky; top: 0; z-index: 1; margin-bottom: 16px; padding: 12px 14px; background: var(--willow); color: var(--board); border-radius: 4px; }
+#update[hidden] { display: none; }
+#update p { margin: 0; font-weight: 600; }
+#update .go { margin-top: 8px; color: var(--cream); }
 #fatal { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); padding: 14px 20px; background: var(--red); border-radius: 4px; }
 
 #pauseBtn { display: none; position: absolute; top: 16px; right: 172px; width: 44px; height: 44px; padding: 0; align-items: center; justify-content: center; background: rgba(18, 38, 29, .92); border: 1px solid rgba(240, 233, 210, .16); }
@@ -198,6 +207,8 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 .touch .set button, .touch .row button { min-height: 44px; }
 
 @media (max-width: 760px) {
+  .leaders li table { font-size: 12px; }
+  .leaders li td, .leaders li th { padding-left: 3px; }
   .cols { grid-template-columns: 1fr; gap: 14px; }
   .board { padding: 20px; }
   h1 { font-size: 30px; margin-bottom: 12px; }
