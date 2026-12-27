@@ -1294,7 +1294,8 @@
       }
       if (code === 'Space') {
         if (this.phase === 'wait') this.bt = Math.max(this.bt, -this.runT - 0.1);
-        else if (this.phase === 'play' && this.res.type === 'fielded' && this.tp < this.res.back) {
+        // Only when running is your call: a stray tap must not run you out.
+        else if (this.opts.running === 'manual' && this.phase === 'play' && this.res.type === 'fielded' && this.tp < this.res.back) {
           this.run.queue = Math.max(this.run.queue, this.run.done + (this.run.active ? 1 : 0)) + 1;
           this.hud.hint('');
         }
