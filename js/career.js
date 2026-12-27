@@ -1,7 +1,8 @@
 // Career mode: one batter, from the local club to Test cricket.
 //
-// You bat once a match, until you are out or the overs run out. Your team mates bat
-// at the other end off screen, so there is a real score and a real result. The
+// You bat once a match, until you are out or the overs run out. The strike changes as
+// in any match: when your partner is facing, those balls happen off screen. So there
+// is a real score and a real result. The
 // selectors go on your last five innings at the level you are at.
 //
 // The log of innings is the only record; every statistic is worked out from it. The
@@ -74,37 +75,72 @@
       target,
       mate: MATES[wkts], next: wkts + 2,
       runs: 0, balls: 0, fours: 0, sixes: 0, out: '',
+      all: 0, over: [], strike: true, due: false,
     });
   };
+
+  // One ball of the innings, whoever faced it: move the score on and change the strike.
+  // `all` counts every ball since you came in, `over` is the current over so far.
+  function bowled(m, runs, out) {
+    m.all++;
+    m.team += runs;
+    m.wkts += out ? 1 : 0;
+    if (m.all % 6 === 1) m.over = [];
+    m.over.push(out ? 'W' : runs ? String(runs) : '•');
+    if (runs % 2) m.strike = !m.strike;
+    if (m.all % 6 === 0) m.strike = !m.strike; // the other end now
+  }
 
   C.ball = function (m, runs, how, four, six) {
     m.balls++;
     m.runs += runs;
-    m.team += runs;
     m.fours += four ? 1 : 0;
     m.sixes += six ? 1 : 0;
-    if (how) {
-      m.out = how;
-      m.wkts++;
-    }
+    if (how) m.out = how;
+    bowled(m, runs, !!how);
+    // Something has to happen before you face again.
+    m.due = !m.strike || m.all % 6 === 0;
   };
 
-  // Your partner's over at the other end. Returns what happened, in a few words.
-  C.over = function (m, rnd) {
+  // Your partner faces until you are back on strike. Returns what happened, in a few
+  // words, and how many overs ended on the way.
+  C.others = function (m, rnd) {
     const st = STAGES[m.stage];
-    let got = overOf(st, rnd);
-    if (m.target) got = Math.min(got, m.target - m.team);
-    m.team += got;
-    if (m.target && m.team >= m.target) return `${m.mate} hits the winning runs`;
-    if (rnd() >= st.wkt) return got ? `${m.mate} takes ${got} from the next over` : 'A maiden at the other end';
-    const gone = m.mate;
-    m.wkts++;
-    if (m.wkts < 10) {
-      m.mate = MATES[Math.min(10, m.next)];
-      m.next++;
-      return `${gone} is out. ${m.mate} joins you`;
+    const k = st.rate / 3.9;
+    let overs = m.all % 6 === 0 ? 1 : 0;
+    let faced = 0;
+    let runs = 0;
+    let gone = '';
+    m.due = false;
+    while (!m.strike && !C.ended(m)) {
+      const r = rnd();
+      const out = r < st.wkt / 6;
+      const got = out ? 0 : r > 1 - 0.06 * k ? 4 : r > 1 - 0.13 * k ? 2 : r > 1 - 0.4 * k ? 1 : 0;
+      bowled(m, got, out);
+      faced++;
+      runs += got;
+      if (m.all % 6 === 0) overs++;
+      if (out) {
+        gone = `${m.mate} is out`;
+        if (m.wkts < 10) {
+          m.mate = MATES[Math.min(10, m.next)];
+          m.next++;
+        }
+      }
     }
-    return `${gone} is out, and that's the innings`;
+    const back = 'You\'re back on strike';
+    const said = m.target && m.team >= m.target ? `${m.mate} hits the winning runs`
+      : m.wkts >= 10 ? `${gone}, and that's the innings`
+      : gone ? `${gone}. ${m.mate} comes in, and you're on strike`
+      : faced ? `${m.mate} faces ${faced} ball${faced === 1 ? '' : 's'}, makes ${runs}. ${back}`
+      : 'End of the over. You keep the strike';
+    return { said, overs };
+  };
+
+  // Matches left half finished before the strike rotated.
+  C.mend = function (m) {
+    if (m.over) return m;
+    return Object.assign(m, { all: 12 * Math.floor(m.balls / 6) + (m.balls % 6), over: [], strike: true, due: false });
   };
 
   C.left = (m) => STAGES[m.stage].balls - m.balls;

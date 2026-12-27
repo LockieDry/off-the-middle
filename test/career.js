@@ -10,10 +10,16 @@ const WHO = {
   novice: [[0.05, 0.22, 0.3], [0.07, 0.22, 0.3], [0.07, 0.2, 0.3], [0.09, 0.2, 0.3]],
   decent: [[0.02, 0.25, 0.25], [0.02, 0.28, 0.25], [0.025, 0.28, 0.25], [0.03, 0.28, 0.25]],
 };
+// The strike, by hand: [balls into the over before this one, runs] -> still facing?
+for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], [3, 0, true], [3, 4, true], [5, 1, true], [5, 0, false], [5, 2, false]]) {
+  const m = Object.assign(C.open(C.create('x', 'India'), CK.rng(1)), { all: before, over: [], target: 0 });
+  C.ball(m, runs, '');
+  if (m.strike !== want) throw new Error(`strike wrong after ${runs} off ball ${before + 1}`);
+}
 for (const who in WHO) {
   const reach = [], peak = [0, 0, 0, 0], end = [0, 0, 0, 0];
   const at = [[], [], [], []];
-  let wins = 0, games = 0, drops = 0;
+  let wins = 0, games = 0, drops = 0, faced = 0, all = 0;
   for (let k = 0; k < 200; k++) {
     const rnd = CK.rng(k + 1);
     const c = C.create('x', 'Australia');
@@ -26,7 +32,10 @@ for (const who in WHO) {
         if (r < o) C.ball(m, 0, 'b');
         else if (r < o + f) C.ball(m, 4, '', true);
         else C.ball(m, r < o + f + s ? 1 : 0, '');
-        if (!C.ended(m) && m.balls % 6 === 0) C.over(m, rnd);
+        if (!C.ended(m) && m.due) C.others(m, rnd);
+        if (!C.ended(m) && !m.strike) throw new Error('you are facing without the strike');
+        faced += 1;
+        if (C.ended(m)) all += m.all;
       }
       const e = C.finish(c, rnd);
       if (c.live || c.stage < 0 || c.stage > 3) throw new Error('bad state');
@@ -44,5 +53,5 @@ for (const who in WHO) {
     if (t.runs !== c.log.reduce((a, i) => a + i.r, 0) || t.matches !== 80) throw new Error('stats');
   }
   reach.sort((a, b) => a - b);
-  console.log(`${who.padEnd(9)} reached Tests ${reach.length / 2}% of careers, typically after ${reach[reach.length >> 1] || '-'} matches; after 80 matches at ${end.map((n, i) => `${C.STAGES[i].name} ${n / 2}%`).join(', ')}; won ${Math.round((100 * wins) / games)}%; averages ${at.map((l) => (l.length ? C.stats(l).average.toFixed(0) : '-')).join('/')}; dropped ${(drops / 200).toFixed(1)} times`);
+  console.log(`${who.padEnd(9)} reached Tests ${reach.length / 2}% of careers, typically after ${reach[reach.length >> 1] || '-'} matches; after 80 matches at ${end.map((n, i) => `${C.STAGES[i].name} ${n / 2}%`).join(', ')}; won ${Math.round((100 * wins) / games)}%; you face ${Math.round((100 * faced) / all)}% of balls; averages ${at.map((l) => (l.length ? C.stats(l).average.toFixed(0) : '-')).join('/')}; dropped ${(drops / 200).toFixed(1)} times`);
 }

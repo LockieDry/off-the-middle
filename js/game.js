@@ -438,7 +438,7 @@
       };
       if (this.inCareer) {
         // One wicket, and pick up where you were if you left in the middle.
-        const m = this.career.live || CK.Career.open(this.career, this.rnd);
+        const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
         this.match = m;
         const { runs, balls, fours, sixes } = m;
         Object.assign(this.inn, { runs, balls, fours, sixes, limit: { wkts: 1, balls: balls + CK.Career.left(m) } });
@@ -455,6 +455,11 @@
       this.refresh();
       if (this.inCareer) {
         const m = this.match;
+        // Left just after a ball: finish what it started.
+        if (!CK.Career.ended(m) && m.due) this.partnerBats();
+        if (CK.Career.ended(m)) return this.endInnings();
+        this.hud.over(m.all % 6 ? m.over : []);
+        this.refresh();
         const say = m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
         return this.hud.call(`Against ${m.against}`, say, '', 3200);
       }
@@ -472,10 +477,10 @@
       this.bowler = CK.BOWLERS[this.inn.pair[this.inn.end]];
     }
 
-    // How old the innings is, in overs. In a match your partner bats half of them.
+    // How old the innings is, in overs. In a match your partner faces some of them.
     age() {
       if (this.opts.mode === 'nets') return 10;
-      return this.inCareer ? this.inn.balls / 3 + 3 * this.match.start[1] : this.inn.balls / 6;
+      return this.inCareer ? this.match.all / 6 + 3 * this.match.start[1] : this.inn.balls / 6;
     }
 
     changeEnds() {
@@ -888,22 +893,33 @@
         this.hud.call(mile === 50 ? 'Fifty' : String(mile), `${bat.name}, off ${bat.balls} balls`, 'big', 2600);
         this.sound.cheer(1);
       }
-      this.hud.over(n.over);
+      this.hud.over(this.inCareer ? this.match.over : n.over);
       if (n.balls >= n.limit.balls || (this.inCareer && CK.Career.ended(this.match))) this.pending = () => this.endInnings();
-      else if (n.balls % 6 === 0)
+      else if (this.inCareer) {
+        if (this.match.due) this.pending = () => {
+          const said = this.partnerBats();
+          this.hud.call(`${this.match.team} for ${this.match.wkts}`, said, '', 3000);
+          if (CK.Career.ended(this.match)) this.endInnings();
+        };
+      } else if (n.balls % 6 === 0)
         this.pending = () => {
           if (!solo) [n.striker, n.other] = [n.other, n.striker];
           n.over = [];
-          if (this.inCareer) {
-            const said = CK.Career.over(this.match, this.rnd);
-            this.saveCareer();
-            this.hud.call(`${this.match.team} for ${this.match.wkts}`, said, '', 2600);
-            if (CK.Career.ended(this.match)) return this.endInnings();
-          }
           this.changeEnds();
           this.hud.over([]);
           this.refresh();
         };
+    }
+
+    // The balls you don't face, up to when you are next on strike.
+    partnerBats() {
+      const m = this.match;
+      const { said, overs } = CK.Career.others(m, this.rnd);
+      this.saveCareer();
+      for (let i = 0; i < overs; i++) this.changeEnds();
+      this.hud.over(m.all % 6 ? m.over : []);
+      this.refresh();
+      return said;
     }
 
     endInnings() {
