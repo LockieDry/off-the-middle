@@ -367,6 +367,57 @@
     return { sh, hands, chest, hip, head, legs };
   };
 
+  // ---- celebrations -----------------------------------------------------------
+  // A fifty: the bat goes up. A hundred: the helmet comes off first, then both go
+  // up. The back of the bat faces you, so everyone sees the sponsors.
+  CK.SALUTE = { bat: 3.2, helmet: 4.8 }; // seconds
+
+  CK.drawSalute = function (R, bat, kind, t, pos) {
+    const off = kind === 'helmet';
+    const face = 0.32 * Math.sin(t * 0.9 - 0.5);
+    const { f, r } = axes(face);
+    const at = (fx, up, rx) => [pos[0] + f[0] * fx + r[0] * rx, up, pos[1] + f[2] * fx + r[2] * rx];
+    // The bat: hanging by the leg, then up high, with a little pump of the arm.
+    const go = off ? 1.5 : 0.35;
+    const up = smooth(go, go + 0.6, t);
+    const pump = 0.045 * up * Math.sin((t - go) * 5.5);
+    const arc = Math.sin(up * Math.PI) * 0.22;
+    const right = V.lerp(at(0.08, 0.86, 0.3), at(0.1, 1.86 + pump, 0.33), up);
+    right[0] += f[0] * arc;
+    right[2] += f[2] * arc;
+    // The other hand goes to the helmet, lifts it clear and holds it up.
+    const rest = at(0.06, 0.86, -0.27);
+    const head = at(0.05, 1.655, 0);
+    const grab = V.add(head, V.add(V.mul(r, -0.13), V.mul(f, 0.05)));
+    const clear = V.add(grab, V.add([0, 0.24, 0], V.mul(f, 0.08)));
+    const high = at(0.1, 1.84 - pump, -0.4);
+    let left = V.lerp(rest, at(0.1, 1.02, -0.3), up);
+    if (off) {
+      left = V.lerp(rest, grab, smooth(0.15, 0.6, t));
+      left = V.lerp(left, clear, smooth(0.75, 1.15, t));
+      left = V.lerp(left, high, smooth(1.25, 1.85, t));
+    }
+    const bare = off && t > 0.75;
+    const side = (s, y, z) => V.add(V.mul(r, s), V.add([0, y, 0], V.mul(f, z)));
+    const body = person(R, {
+      pos, face, hands: [left, right], gloves: C.glove, pads: true, sleeves: false, lean: -0.05 * up,
+      elbow: [side(-0.8, -0.5, -0.1), side(0.8, -0.5, -0.1)], col: { pants: C.white, hat: null },
+    });
+    const lid = bare ? V.add(left, V.sub(body.head, grab)) : body.head;
+    if (bare) R.ball(V.add(V.mad(body.head, f, -0.014), [0, 0.034, 0]), [0.1, 0.098, 0.105], C.hair);
+    const rim = (y, z, w) => [V.add(lid, side(-w, y, z)), V.add(lid, side(w, y, z))];
+    R.ball(V.add(lid, [0, 0.026, 0]), [0.118, 0.122, 0.126], C.batCap, { spec: 0.5 });
+    R.limb(...rim(0.03, 0.12, 0.06), 0.02, C.batCap);
+    for (const y of [-0.02, -0.055, -0.09]) R.limb(...rim(y, 0.125, 0.055), 0.006, C.dark);
+
+    // Swing the bat round the outside, from toe down to toe up.
+    const a = up * Math.PI * 0.95;
+    const L = V.norm(V.add([0, -Math.cos(a), 0], V.add(V.mul(r, Math.sin(a)), V.mul(f, 0.16 * (1 - up)))));
+    const N = V.norm(V.mad(V.mul(f, -1), L, V.dot(f, L)));
+    const S = V.mad(V.mad(right, L, 0.15 + 0.57 - bat.toe), N, 0.05);
+    CK.drawBat(R, bat, { S, L, N, W: V.cross(L, N) });
+  };
+
   // ---- furniture --------------------------------------------------------------
   CK.drawStumps = function (R, z, broken) {
     const t = broken ? broken.t : 0;

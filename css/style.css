@@ -57,6 +57,8 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 .ends { display: flex; justify-content: space-between; font-size: 13px; color: var(--dim); margin-top: 3px; }
 .ends b { font-weight: 600; color: var(--cream); }
 
+/* Nothing in front of a batter who has just made fifty or a hundred. */
+.salute #map, .salute #hud #card { opacity: 0; }
 #call { position: absolute; left: 0; right: 0; top: 13%; text-align: center; opacity: 0; transform: translateY(6px); transition: opacity .16s, transform .16s; }
 #call.on { opacity: 1; transform: none; }
 #callBig { display: inline-block; font-size: 34px; font-weight: 600; line-height: 1.1; padding: 6px 20px 5px; background: var(--board); border-radius: 4px; }

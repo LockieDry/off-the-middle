@@ -24,6 +24,7 @@
   // and everywhere else a full innings of ten wickets.
   const ATTEMPT = (level) => (level === 'backyard' ? { wkts: 3, balls: 30 } : { wkts: 10, balls: Infinity });
   const FACE = -Math.PI; // facing the bowler
+  const SALUTE_AT = [0, -3.4]; // where the batter stands to celebrate
 
   class Game {
     constructor() {
@@ -651,6 +652,7 @@
 
     toMenu() {
       this.phase = 'menu';
+      this.salute = this.mile = null;
       this.paused = false;
       this.input.unlock();
       this.hud.clearCall();
@@ -802,10 +804,26 @@
       }
     }
 
+    // ---- a fifty or a hundred ---------------------------------------------------
+    startSalute() {
+      const m = this.mile;
+      this.mile = null;
+      this.salute = { kind: m.kind, t0: this.gt };
+      this.deadT = CK.SALUTE[m.kind];
+      this.ball = this.res = this.hit = this.held = this.broken = this.umpire = null;
+      this.run = { queue: 0, done: 0, p: 0, active: false };
+      this.trail = [];
+      this.resetMen();
+      this.hud.call(m.big, m.small, 'big', this.deadT * 1000 - 300);
+      this.sound.cheer(1);
+      this.cheerT = this.time;
+    }
+
     // ---- one ball -------------------------------------------------------------
     nextBall(wait = 1.25) {
       this.phase = 'wait';
       this.wait = wait;
+      this.salute = this.mile = null;
       // Sharpness only ever changes between balls.
       if (this.nextQuality) {
         this.R.quality = this.nextQuality;
@@ -1176,7 +1194,8 @@
       }
       const mile = [50, 100, 150, 200].find((m) => bat.runs >= m && bat.runs - runs < m);
       if (mile && !how) {
-        this.hud.call(mile === 50 ? 'Fifty' : String(mile), `${bat.name}, off ${bat.balls} balls`, 'big', 2600);
+        // The celebration comes once the ball is dead, before the next one.
+        this.mile = { kind: mile % 100 ? 'bat' : 'helmet', big: mile === 50 ? 'Fifty' : String(mile), small: `${bat.name}, off ${bat.balls} balls` };
         this.sound.cheer(1);
       }
       this.hud.over(this.inCareer ? this.match.over : n.over);
@@ -1368,6 +1387,7 @@
       // Clear the screen for the ball: small screens hide the panels until it is over.
       const busy = this.live() && (this.phase === 'runup' || this.phase === 'flight');
       if (busy !== this.busy) document.body.classList.toggle('busy', (this.busy = busy));
+      document.body.classList.toggle('salute', !!this.salute);
       const aspect = this.input.w / this.input.h;
       if (aspect !== this.aspect) {
         this.aspect = aspect;
@@ -1384,7 +1404,8 @@
             this.hud.cut(() => {
               this.cutting = false;
               if (this.phase !== 'dead') return;
-              this.loose = null;
+              this.loose = this.salute = null;
+              if (this.mile) return this.startSalute();
               const p = this.pending;
               this.pending = null;
               if (p) p();
@@ -1412,6 +1433,15 @@
         c.yaw = Math.atan2(to[0], -to[2]) - 0.2;
         c.pitch = -0.085;
         c.fov = 0.72;
+        return;
+      }
+      if (this.salute) {
+        // In front of the batter, far enough back for the raised bat to fit.
+        const a = 0.22 - (this.gt - this.salute.t0) * 0.05;
+        c.pos = [SALUTE_AT[0] + Math.sin(a) * 4.4, 1.35, SALUTE_AT[1] + Math.cos(a) * 4.4];
+        c.yaw = -a;
+        c.pitch = 0.09;
+        c.fov = 0.92;
         return;
       }
       const base = this.batCam;
@@ -1467,7 +1497,8 @@
       this.drawField(dt, playing);
 
       const bat = this.bat;
-      if (playing) {
+      if (this.salute && playing) CK.drawSalute(R, bat, this.salute.kind, this.gt - this.salute.t0, SALUTE_AT);
+      else if (playing) {
         // In the helmet the bat is right in front of you, so its arc is shallower.
         const inHelmet = this.opts.view === 'helmet';
         const pose = CK.batPose(bat, this.batCam.pos, inHelmet ? 0.5 : 1);
@@ -1492,7 +1523,7 @@
         }
       }
 
-      if (playing && this.opts.marker) this.zone(dt);
+      if (playing && this.opts.marker && !this.salute) this.zone(dt);
       if (playing) this.drawTheBall(dt);
 
       this.dust = this.dust.filter((d) => this.time - d.t < 0.4);
@@ -1664,6 +1695,13 @@
           crouch = 0;
           hands = [[m.cx - 0.28, 1.95 + 0.12 * j, m.cz], [m.cx + 0.28, 1.95 + 0.12 * j, m.cz]];
           if (holding) m.hand = hands[1];
+        }
+        else if (this.salute && playing) {
+          // Everyone gives a good innings a clap.
+          const gap = 0.05 + 0.09 * Math.abs(Math.sin(this.gt * 8 + m.x));
+          const s = [Math.sin(face), Math.cos(face)];
+          crouch = 0;
+          hands = [1, -1].map((k) => [m.cx + s[0] * 0.36 + s[1] * gap * k, 1.25, m.cz + s[1] * 0.36 - s[0] * gap * k]);
         }
         // Standing up to spin, the keeper is where the camera is: you see past him.
         if (m.keeper && playing && this.opts.view === 'keeper' && m.cz > 0 && m.cz < 4) continue;
