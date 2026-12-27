@@ -75,7 +75,7 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 .board { margin: auto; width: min(860px, 100%); background: rgba(18, 38, 29, .96); border: 1px solid rgba(240, 233, 210, .18); border-radius: 6px; padding: 26px 32px 28px; }
 .board.small { width: min(460px, 100%); }
 #menu .board { margin-left: max(auto, 0px); }
-h1 { margin: 0; font-size: 44px; line-height: 1.05; font-weight: 600; }
+h1 { margin: 0 0 16px; font-size: 40px; line-height: 1.05; font-weight: 600; }
 h2 { margin: 18px 0 6px; font-size: 16px; font-weight: 600; color: var(--willow); }
 .lead { margin: 6px 0 20px; font-size: 18px; max-width: 34em; }
 .note { margin: 7px 0 0; font-size: 15px; color: var(--dim); }
@@ -117,7 +117,38 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #sumTable { margin-top: 14px; }
 #newCareer { margin-top: 14px; }
 #cName, #cCountry, #cPass, #newPass { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
-#cForm { margin: 0 0 10px; }
+#cHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 16px; }
+#cStage { font-size: 22px; }
+#cSide { color: var(--dim); font-size: 15px; }
+#cLive { margin: 6px 0 0; color: var(--willow); }
+#cLive:empty, .form:empty { display: none; }
+/* How close you are to being picked, and your last five scores. */
+.form { margin: 10px 0 0; }
+.form .goal { display: flex; justify-content: space-between; gap: 12px; font-size: 15px; }
+.form .goal b { font-variant-numeric: tabular-nums; }
+.form .bar { height: 8px; margin: 6px 0 8px; border-radius: 4px; background: #0a1711; overflow: hidden; }
+.form .bar i { display: block; height: 100%; background: var(--willow); }
+.form ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; }
+.form li { text-align: center; padding: 4px 0; border-radius: 3px; background: var(--board-2); font-variant-numeric: tabular-nums; }
+.form li.none { background: none; box-shadow: inset 0 0 0 1px rgba(240, 233, 210, .16); color: transparent; }
+.form .risk { margin: 7px 0 0; font-size: 15px; color: #f0a08f; }
+#sumForm { margin: 0 0 14px; }
+/* Everything that isn't needed to start playing folds away to one line. */
+.fold { margin-top: 8px; background: rgba(27, 53, 41, .55); border-radius: 4px; }
+.fold + .fold { margin-top: 6px; }
+.fold > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; list-style: none; font-weight: 600; border-radius: 4px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:focus-visible { outline: 2px solid var(--willow); outline-offset: 2px; }
+.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.fold[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.fold > summary span { margin-left: auto; font-weight: 400; font-size: 15px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold > summary span.new { padding: 1px 9px; border-radius: 10px; background: var(--willow); color: var(--board); font-weight: 600; }
+.fold > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.fold > :last-child { padding-bottom: 12px; }
+.fold .sponsors { margin-top: 0; margin-bottom: 0; }
+.fold .sponsors h2, .fold .leaders h2 { display: none; }
+.fold table { width: calc(100% - 24px); }
+.fold .set:last-child { padding-bottom: 14px; }
 .sponsors { margin: 14px 0; font-size: 15px; }
 .sponsors[hidden] { display: none; }
 .sponsors h2 { margin: 0 0 6px; }
@@ -136,7 +167,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #passForm input { flex: 1; min-width: 0; font-size: 16px; }
 #passForm button { background: var(--red); min-height: 40px; }
 #passNote:empty, #cNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
-#cMoney, #sumPay { margin: 10px 0 0; font-size: 15px; }
+#cMoney, #sumPay { margin-top: 10px; margin-bottom: 0; font-size: 15px; }
 #cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }
 #cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }
 #cTable thead th { color: var(--dim); }
@@ -169,7 +200,8 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 @media (max-width: 760px) {
   .cols { grid-template-columns: 1fr; gap: 14px; }
   .board { padding: 20px; }
-  h1 { font-size: 34px; }
+  h1 { font-size: 30px; margin-bottom: 12px; }
+  .cols { gap: 6px; }
   #score { left: 8px; top: 8px; min-width: 190px; }
   #map { right: 8px; top: 8px; }
   #radar { width: 92px; height: 102px; }
@@ -205,7 +237,9 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
   .touch #hint { width: max-content; max-width: 92vw; text-align: center; font-size: 17px; }
   .touch .screen { padding: calc(10px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left)); }
   .touch .board { padding: 18px 16px 20px; }
-  .touch .lead { margin-bottom: 14px; font-size: 17px; }
+  .touch .lead { margin: 4px 0 14px; font-size: 17px; }
+  .touch h1 { margin-bottom: 10px; }
+  .touch .go { margin-top: 14px; }
 }
 @media (max-width: 600px) and (orientation: portrait) {
   .touch #call { top: calc(150px + env(safe-area-inset-top)); }

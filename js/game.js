@@ -19,6 +19,7 @@
   const CAREER = 'off-the-middle-career';
   const dollars = (n) => `$${Math.round(n).toLocaleString('en-AU')}`;
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  const matches = (n) => `${n} match${n === 1 ? '' : 'es'}`;
   const dp = (n, d = 1) => (n === null ? '–' : n.toFixed(d));
   // What one attempt at the leaderboard is: a short innings in the Backyard,
   // and everywhere else a full innings of ten wickets.
@@ -126,20 +127,20 @@
         this.setView();
         $('bowlerRow').hidden = this.opts.mode !== 'nets';
         $('levelNote').textContent = {
-          backyard: 'About 65 km/h, a big bat, and some short ones to cut and pull. Start here. In the nets the pace adjusts to how you are hitting it.',
-          village: 'About 85 km/h with a wide bat. The pace adjusts to you in the nets.',
-          club: 'About 105 km/h with some movement.',
-          state: 'About 125 km/h. You need to pick length early.',
-          test: 'Up to 148 km/h, under half a second, a slightly generous bat.',
+          backyard: '65 km/h and a big bat. Start here.',
+          village: '85 km/h and a wide bat.',
+          club: '105 km/h, with some movement.',
+          state: '125 km/h.',
+          test: 'Up to 148 km/h.',
         }[this.opts.level];
         $('levelRow').hidden = this.inCareer;
         this.showCareer();
         if (this.inCareer) this.sendCareer();
         const b = !this.inCareer && this.opts.top[this.opts.level];
-        $('best').textContent = b ? `Your best at this level: ${b}` : '';
+        $('best').textContent = b ? `Your best: ${b}` : '';
         $('modeNote').textContent = {
-          score: this.opts.level === 'backyard' ? '5 overs, 3 wickets. Most runs wins.' : 'Ten wickets, as many overs as you can last.',
-          career: 'One batter. Start at the local club and make enough runs to play for your country in five-day Tests.',
+          score: this.opts.level === 'backyard' ? '5 overs, 3 wickets.' : 'Bat until you lose ten wickets.',
+          career: this.career ? '' : 'Start at the local club. Bat your way to Tests for your country.',
           nets: 'Practice. Nothing counts.',
         }[this.opts.mode];
         if (this.boardFor !== this.boardKey) this.loadBoard($('menuBoard'), 5);
@@ -195,7 +196,7 @@
         $('countryRow').hidden = on;
         $('cPass').autocomplete = on ? 'current-password' : 'new-password';
         $('cGo').textContent = on ? 'Carry on my career' : 'Start my career';
-        $('cHelp').textContent = on ? 'Use the name and password you set for your career.' : 'Your name and password open your career on any phone or computer. Pick a password you don\'t use anywhere else, at least 6 characters.';
+        $('cHelp').textContent = on ? '' : 'Opens your career on any device. At least 6 characters, and not one you use elsewhere.';
         $('cNote').textContent = '';
       };
       joining(false);
@@ -257,6 +258,10 @@
         if (c === this.career) putAway();
       });
       this.sync = sync;
+      // With room to spare, or before a first go on a phone, show more from the start.
+      const wide = matchMedia('(min-width: 761px)').matches;
+      $('boardFold').open = wide;
+      $('howFold').open = wide || !(this.opts.taught || this.career);
       this.applyOpts();
       sync();
     }
@@ -374,17 +379,29 @@
       } catch (e) { /* try again after the next match */ }
     }
 
-    // What the selectors want, in a sentence or two.
-    selectors() {
+    // What the selectors see: runs towards the next level and your last five scores.
+    showForm(box) {
       const C = CK.Career;
       const c = this.career;
       const st = C.STAGES[c.stage];
       const form = C.form(c);
       const sum = form.reduce((a, b) => a + b, 0);
-      const said = form.length ? `Last ${form.length > 1 ? `${form.length} innings` : 'innings'}: ${form.join(', ')}. ` : '';
-      const up = st.need < Infinity ? `Make ${st.need} runs across five innings to be picked for ${C.stageName(c, c.stage + 1)}${form.length ? ` (${sum} so far)` : ''}.` : '';
-      const down = st.floor && (sum < st.floor * 1.6 || !form.length) ? ` Fewer than ${st.floor} in five and you'll be dropped.` : '';
-      return said + up + down;
+      const make = (tag, cls, ...kids) => {
+        const el = document.createElement(tag);
+        el.className = cls;
+        el.append(...kids);
+        return el;
+      };
+      const top = st.need === Infinity;
+      const goal = make('div', 'goal', top ? 'Last five innings' : c.stage === 2 ? `To play for ${c.country}` : `To reach ${C.STAGES[c.stage + 1].name}`,
+        make('b', '', top ? plural(sum, 'run') : `${sum} of ${st.need} runs`));
+      const bar = make('div', 'bar', make('i', ''));
+      bar.firstChild.style.width = `${top ? 0 : clamp((100 * sum) / st.need, 0, 100)}%`;
+      bar.hidden = top;
+      const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : String(form[i]))));
+      last.setAttribute('aria-label', 'Your last five innings');
+      box.replaceChildren(goal, bar, last);
+      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', `Under ${st.floor} from five and you're dropped`));
     }
 
     showCareer() {
@@ -395,24 +412,33 @@
       $('careerBox').hidden = !on;
       $('newCareer').hidden = !!c;
       $('myCareer').hidden = !c;
-      $('retire').hidden = !on || !c;
       $('retire').textContent = 'Retire and start a new career';
       $('leave').textContent = 'Leave this career on this device';
       $('changePass').textContent = this.changing ? 'Keep my password' : 'Change password';
-      $('account').hidden = !on || !c || !c.pass;
+      for (const id of ['sponsorFold', 'statsFold', 'accountFold']) $(id).hidden = !on || !c;
+      $('login').hidden = !c || !c.pass;
       $('passNote').textContent = '';
       $('newPass').value = '';
       $('passForm').hidden = !c || (c.pass && !this.changing);
       $('passUser').value = c ? c.name : '';
-      $('passWhy').textContent = this.changing ? 'New password, at least 6 characters.' : 'Set a password so you can carry this career on from any phone or computer. At least 6 characters, and not one you use anywhere else.';
+      $('passWhy').textContent = this.changing ? 'New password, at least 6 characters' : 'Set a password to open this career on any device. At least 6 characters, and not one you use elsewhere.';
       $('play').hidden = on && !c;
       $('play').textContent = !on ? 'Go out to bat' : c && c.live ? (c.live.wait ? 'Start your second innings' : `Carry on batting, ${c.live.runs} not out`) : 'Play the next match';
       if (!on || !c) return;
+      const S = CK.Sponsors;
+      const stuck = S.active(c).length;
+      const offer = !!S.offer(c);
       this.showSponsors($('menuSponsors'));
-      $('cStage').textContent = `${c.name}, ${C.stageName(c)}`;
+      $('sponsorFold').hidden = $('menuSponsors').hidden;
+      $('sponsorHint').textContent = offer ? 'New offer' : `${stuck} on your bat`;
+      $('sponsorHint').className = offer ? 'new' : '';
+      $('accountHint').textContent = c.pass ? '' : 'Set a password';
+      $('accountHint').className = c.pass ? '' : 'new';
+      $('cStage').textContent = c.name;
+      $('cSide').textContent = c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`;
       const T = CK.TestMatch;
-      const live = c.live && c.live.inns ? `You're in a Test against ${c.live.against}: day ${T.day(c.live)}, ${T.session(c.live)}. ${T.stand(c.live)}. ` : '';
-      $('cForm').textContent = live + this.selectors();
+      $('cLive').textContent = c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : '';
+      this.showForm($('cForm'));
       const rows = C.STAGES.map((st, i) => [st.name, C.stats(c.log.filter((x) => x.s === i))]).filter(([, t]) => t.matches);
       const all = C.stats(c.log);
       if (rows.length !== 1) rows.push(['Career', all]);
@@ -422,11 +448,13 @@
         for (const v of [name, t.matches, t.runs, dp(t.average), dp(t.rate, 0), t.fifties, t.hundreds, t.matches ? `${t.best}${t.bestOut ? '' : '*'}` : '–']) tr.insertCell().textContent = v;
         return tr;
       }));
-      $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${all.draws ? `${plural(all.draws, 'draw')}, ` : ''}${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}, ${plural(all.balls, 'ball')} faced.` : '';
+      $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${all.draws ? `${plural(all.draws, 'draw')}, ` : ''}${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}` : '';
+      $('statsFold').hidden = !all.matches;
+      $('statsHint').textContent = `${plural(all.runs, 'run')}, average ${dp(all.average)}`;
       const cash = C.money(c);
       const total = document.createElement('b');
       total.textContent = dollars(cash.total);
-      $('cMoney').replaceChildren(...(cash.total ? ['Career earnings ', total, `: ${dollars(cash.fees)} in match fees, ${dollars(cash.sponsors)} from sponsors.`] : []));
+      $('cMoney').replaceChildren(...(cash.total ? ['Earned ', total, cash.sponsors ? `, ${dollars(cash.sponsors)} of it from sponsors` : ''] : []));
     }
 
     // The bat with its stickers, how each deal is going, and any offer to choose from.
@@ -454,14 +482,14 @@
         const list = make('ul');
         for (const d of deals) {
           const li = make('li', d.sponsor.name);
-          li.append(make('span', d.runs >= d.ask ? `Target made, ${dollars(S.pay(d.sponsor).bonus)} to come` : `${d.runs} of ${d.ask} runs, ${plural(d.left, 'match').replace('matchs', 'matches')} left`));
+          li.append(make('span', d.runs >= d.ask ? `${dollars(S.pay(d.sponsor).bonus)} bonus in ${matches(d.left)}` : `${d.runs} of ${d.ask} runs, ${matches(d.left)} left`));
           list.append(li);
         }
         box.append(bat, list);
       }
       if (!offer) return;
       const who = offer.picks.length > 1 ? 'Two sponsors want' : 'A sponsor wants';
-      box.append(make('p', `${who} a sticker on your bat${offer.over ? ` in place of ${offer.over.sponsor.name}` : ''}. Make the runs in ${S.TERM} matches and they pay the bonus and stay on.`));
+      box.append(make('p', `${who} your bat${offer.over ? `, in place of ${offer.over.sponsor.name}${offer.over.runs >= offer.over.ask ? ` and the ${dollars(S.pay(offer.over.sponsor).bonus)} bonus` : ''}` : ''}. You have ${S.TERM} matches to make the runs.`));
       const row = make('div', '', 'deals');
       const choose = (id) => {
         S.sign(c, id);
@@ -477,7 +505,7 @@
         art.width = 300;
         art.height = 140;
         S.paint(art.getContext('2d'), s, 300, 140);
-        b.append(art, make('b', s.name), make('small', `Pays ${dollars(S.pay(s).match)} a match, and ${dollars(S.pay(s).bonus)} for ${S.ask(s)} runs`));
+        b.append(art, make('b', s.name), make('small', `${dollars(S.pay(s).match)} a match`), make('small', `${dollars(S.pay(s).bonus)} for ${S.ask(s)} runs`));
         b.addEventListener('click', () => choose(s.id));
         row.append(b);
       }
@@ -504,8 +532,8 @@
       const after = CK.Sponsors.active(this.career);
       return before.map((d) => {
         const now = after.find((x) => x.s === d.s);
-        if (!now) return `${d.sponsor.name} have ended your deal and taken their sticker off. They wanted ${d.ask} runs.`;
-        return now.terms > d.terms ? `${d.sponsor.name} have paid your ${dollars(CK.Sponsors.pay(d.sponsor).bonus)} bonus and are staying on for another ${CK.Sponsors.TERM} matches.` : '';
+        if (!now) return `${d.sponsor.name} have left. They wanted ${d.ask} runs.`;
+        return now.terms > d.terms ? `${d.sponsor.name} paid your ${dollars(CK.Sponsors.pay(d.sponsor).bonus)} bonus and are staying on.` : '';
       }).filter(Boolean);
     }
 
@@ -543,6 +571,7 @@
       $('sumNews').className = '';
       $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. You're in next, at ${m.team} for ${m.wkts}.`;
       $('sumPay').textContent = '';
+      $('sumForm').replaceChildren();
       $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
       $('again').textContent = 'Second innings';
@@ -567,7 +596,8 @@
       $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
-      news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}. Make runs there to win your place back in ${C.stageName(c, was)}.` : this.selectors();
+      news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
+      this.showForm($('sumForm'));
       if (move > 0) this.sound.cheer(1);
       this.showPay(fee, paid);
       this.showSponsors($('sumSponsors'), this.sponsorNews(deals));
@@ -601,7 +631,7 @@
         el.setAttribute('aria-pressed', on);
         if (el.dataset.board === 'runs') el.textContent = this.inCareer ? 'Careers' : 'Runs';
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'How everyone is going' : `${this.level.name} leaderboard`;
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'Leaderboard' : `${this.level.name} leaderboard`;
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
@@ -609,7 +639,8 @@
       try {
         const rows = await (rich ? CK.Scores.earnings(n) : sixes ? CK.Scores.sixes(n) : career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
         if (key !== this.boardKey) return;
-        note.textContent = rows.length ? '' : sixes ? 'None yet. Hit one in a high score innings or a career match.' : career || rich ? 'No careers yet. Yours could be the first.' : 'No scores yet. Set the first one.';
+        note.textContent = rows.length ? '' : 'Nobody yet. You could be first.';
+        if (small) $('boardHint').textContent = rows.length ? `${rows[0].name} leads` : '';
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
@@ -617,9 +648,9 @@
           li.classList.toggle('six', sixes);
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
-            : rich ? `${CK.Career.STAGES[r.stage].name}, ${r.country}. ${plural(r.matches, 'match').replace('matchs', 'matches')}, ${dollars(r.sponsors)} from sponsors`
+            : rich ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}`
             : career
-            ? `${CK.Career.STAGES[r.stage].name}, ${r.country}. ${plural(r.matches, 'match').replace('matchs', 'matches')}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}${r.hundreds ? `, ${plural(r.hundreds, 'hundred')}` : ''}`
+            ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}`
             : `${r.balls} balls`;
           for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
             const el = document.createElement('span');
@@ -1295,6 +1326,7 @@
       $('sumNews').textContent = '';
       $('sumSponsors').hidden = true;
       $('sumPay').textContent = '';
+      $('sumForm').replaceChildren();
       $('again').textContent = 'Bat again';
       $('back').textContent = 'Change settings';
       const n = this.inn;

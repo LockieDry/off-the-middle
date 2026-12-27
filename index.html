@@ -41,7 +41,6 @@
 <main id="menu" class="screen on">
   <div class="board">
     <h1>Off the Middle</h1>
-    <p class="lead">Your <span class="mouse">mouse</span><span class="finger">finger</span> is the bat. Watch the ball, get in line, and swing through it.</p>
 
     <div class="cols">
       <div>
@@ -65,18 +64,9 @@
             <p class="note" id="cNote" role="status"></p>
           </form>
           <div id="myCareer">
-            <h2 id="cStage"></h2>
-            <p id="cForm"></p>
-            <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
-            <p class="note" id="cMore"></p>
-            <p id="cMoney"></p>
-            <section class="sponsors" id="menuSponsors"></section>
-            <form id="passForm">
-              <label for="newPass" id="passWhy"></label>
-              <input id="passUser" type="text" autocomplete="username" hidden>
-              <div><input id="newPass" type="password" maxlength="40" autocomplete="new-password"><button id="passBtn">Save</button></div>
-            </form>
-            <p class="note" id="passNote" role="status"></p>
+            <div id="cHead"><b id="cStage"></b><span id="cSide"></span></div>
+            <p id="cLive"></p>
+            <div class="form" id="cForm"></div>
           </div>
         </div>
         <div id="levelRow">
@@ -103,15 +93,21 @@
         </div>
         <button id="play" class="go">Go out to bat</button>
         <p class="note" id="best"></p>
-        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
-        <div id="account" hidden>
-          <button id="changePass" class="plain">Change password</button>
-          <button id="leave" class="plain">Leave this career on this device</button>
-        </div>
-        <button id="retire" class="plain">Retire and start a new career</button>
+        <details class="fold" id="sponsorFold" hidden><summary>Sponsors<span id="sponsorHint"></span></summary>
+          <section class="sponsors" id="menuSponsors"></section>
+        </details>
+        <details class="fold" id="statsFold" hidden><summary>My stats<span id="statsHint"></span></summary>
+            <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
+            <p class="note" id="cMore"></p>
+            <p id="cMoney"></p>
+        </details>
       </div>
 
       <div>
+        <details class="fold" id="boardFold"><summary>Leaderboard<span id="boardHint"></span></summary>
+        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+        </details>
+        <details class="fold" id="howFold"><summary>How to bat<span id="howHint"></span></summary>
         <svg id="compass" viewBox="0 0 320 214" role="img" aria-label="Swing directions: up drives it straight along the ground, down ramps it over the keeper, left goes to the leg side, right goes to the off side, holding still blocks. Start below the ball to hit it in the air">
           <g fill="none" stroke="#d8b77c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <path d="M160 78V34m-8 9 8-9 8 9"/><path d="M160 128v44m-8-9 8 9 8-9"/>
@@ -124,27 +120,37 @@
             <text x="276" y="99">Off side</text><text x="276" y="117" class="dim">cut, cover</text>
           </g>
         </svg>
-        <ul class="keys finger">
-          <li>Slide a finger anywhere on the screen and the bat moves with it, so your thumb never covers the ball.</li>
-          <li>Keep the ring in line with the ball, then flick through it as the strip on the pitch lights up. Hold still to block.</li>
-          <li>Flick from the line of the ball to keep it on the ground. Drop below the ball and flick up to hit it in the air.</li>
-          <li>Short ball: flick right to cut it, left to pull it. Full ball: flick up to drive it.</li>
-          <li>Tap to hurry the bowler, or to take a run if running is your call.</li>
+        <ul class="keys">
+          <li class="finger">Slide a finger anywhere to move the bat.</li>
+          <li>Flick through the ball as the strip lights up. Hold still to block.</li>
+          <li>Start below the ball to hit it in the air.</li>
+          <li class="finger">Tap to hurry the bowler, or to run if running is your call.</li>
+          <li class="mouse"><kbd>Space</kbd> hurry the bowler, or run <kbd>Esc</kbd> pause <kbd>M</kbd> mute <kbd>V</kbd> view</li>
+          <li class="mouse"><kbd>W</kbd> <kbd>S</kbd> forward, back <kbd>A</kbd> <kbd>D</kbd> across</li>
         </ul>
-        <ul class="keys mouse">
-          <li>Keep the ring in line with the ball, then flick through it as the strip on the pitch lights up. Hold still to block.</li>
-          <li>Swing from the line of the ball to keep it on the ground. Drop below the ball and swing up to hit it in the air.</li>
-          <li>Short ball: flick right to cut it, left to pull it. Go up as well to hit it over the field, or down as well to keep it down.</li>
-          <li><kbd>W</kbd> <kbd>S</kbd> front foot, back foot <kbd>A</kbd> <kbd>D</kbd> move across</li>
-          <li><kbd>Space</kbd> hurry the bowler, or run if running is your call <kbd>V</kbd> helmet view</li>
-          <li><kbd>Esc</kbd> pause <kbd>M</kbd> mute</li>
-        </ul>
-        <h2>Feel</h2>
+        </details>
+        <details class="fold" id="setFold"><summary>Settings<span id="setHint"></span></summary>
         <div class="set mouse"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
         <div class="set"><span>Running</span><span class="row" role="group" aria-label="Running"><button data-opt="running" data-val="auto">Automatic</button><button data-opt="running" data-val="manual">My call</button></span></div>
         <div class="set"><span>View</span><span class="row" role="group" aria-label="View"><button data-opt="view" data-val="keeper">Behind</button><button data-opt="view" data-val="helmet">Helmet</button></span></div>
         <div class="set"><span>Pitch markers</span><span class="row" role="group" aria-label="Pitch markers"><button data-opt="marker" data-val="true">On</button><button data-opt="marker" data-val="false">Off</button></span></div>
         <div class="set"><label for="sens" id="sensName">Mouse speed</label><input id="sens" type="range" min="0.3" max="2.5" step="0.05"></div>
+        </details>
+        <details class="fold" id="accountFold" hidden><summary>Account<span id="accountHint"></span></summary>
+          <div>
+            <form id="passForm">
+              <label for="newPass" id="passWhy"></label>
+              <input id="passUser" type="text" autocomplete="username" hidden>
+              <div><input id="newPass" type="password" maxlength="40" autocomplete="new-password"><button id="passBtn">Save</button></div>
+            </form>
+            <p class="note" id="passNote" role="status"></p>
+            <div id="login">
+          <button id="changePass" class="plain">Change password</button>
+          <button id="leave" class="plain">Leave this career on this device</button>
+        </div>
+        <button id="retire" class="plain">Retire and start a new career</button>
+          </div>
+        </details>
       </div>
     </div>
   </div>
@@ -153,8 +159,7 @@
 <div id="pauseBox" class="screen">
   <div class="board small">
     <h1>Drinks</h1>
-    <p class="lead">Paused. The bowler will go back to the mark.</p>
-    <table id="pauseInns" class="innings" hidden><caption></caption><tbody></tbody></table>
+        <table id="pauseInns" class="innings" hidden><caption></caption><tbody></tbody></table>
     <p id="pauseStand"></p>
     <button id="resume" class="go">Carry on</button>
     <button id="declare" class="plain">Declare and save my score</button>
@@ -168,6 +173,7 @@
     <p class="lead" id="sumNote"></p>
     <table id="sumInns" class="innings" hidden><caption></caption><tbody></tbody></table>
     <p id="sumNews"></p>
+    <div class="form" id="sumForm"></div>
     <p id="sumPay"></p>
     <section class="sponsors" id="sumSponsors"></section>
     <form id="saveForm" autocomplete="off">

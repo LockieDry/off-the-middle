@@ -72,6 +72,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Camera positions | `VIEWS` in `js/game.js`, and `PHONE` for small touch screens |
 | Finger control, and the help it gets | `slide()` in `js/input.js`, `forTouch` in `js/batting.js` |
 | What shows on a phone | the end of `css/style.css` |
+| What the menu shows first, and what is folded away | the `fold` rows in `index.html`, `showForm` in `js/game.js` |
 
 `node test/sim.js` bats thousands of balls with simulated players to check the
 balance (add a level, e.g. `node test/sim.js test`, for one level only).
