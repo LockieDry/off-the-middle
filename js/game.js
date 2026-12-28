@@ -75,8 +75,10 @@
       this.input.onTap = () => this.live() && this.key('Space');
       this.input.onTouch = () => this.sync();
       $('pauseBtn').addEventListener('click', () => this.live() && this.pause());
-      this.input.onUnlock = () => this.live() && this.pause();
-      this.input.onClick = () => this.live() && !this.input.locked && this.input.lock();
+      this.input.onUnlock = () => this.live() && !this.replay && this.pause();
+      $('askYes').addEventListener('click', () => this.decide(true));
+      $('askNo').addEventListener('click', () => this.decide(false));
+      this.input.onClick = () => this.live() && !this.replay && !this.input.locked && this.input.lock();
       document.addEventListener('visibilitychange', () => document.hidden && this.live() && this.pause());
       requestAnimationFrame((t) => this.frame(t));
     }
@@ -942,6 +944,7 @@
     toMenu() {
       this.phase = 'menu';
       this.salute = this.mile = null;
+      this.endReview();
       this.paused = false;
       this.input.unlock();
       this.hud.clearCall();
@@ -976,7 +979,7 @@
       this.paused = false;
       this.screen(null);
       this.sound.start();
-      this.input.lock();
+      if (!this.replay) this.input.lock();
       // Never drop the player back in with a ball already on its way.
       if (this.phase === 'runup' || this.phase === 'flight') this.nextBall(1.4);
     }
@@ -1015,6 +1018,11 @@
         const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
         this.match = m;
         m.wait = false;
+        // Closed in the middle of a review: the umpire's decision stands.
+        if (m.given) {
+          CK.Career.ball(m, 0, `lbw b ${m.given}`);
+          delete m.given;
+        }
         const { runs, balls, fours, sixes } = m;
         Object.assign(this.inn, { runs, balls, fours, sixes, limit: { wkts: 1, balls: balls + CK.Career.left(m) } });
         // In a Test, whoever has been bowling carries on.
@@ -1145,6 +1153,7 @@
       this.phase = 'wait';
       this.wait = wait;
       this.salute = this.mile = null;
+      this.endReview();
       // Sharpness only ever changes between balls.
       if (this.nextQuality) {
         this.R.quality = this.nextQuality;
@@ -1194,6 +1203,7 @@
       this.cross = null;
       this.passed = false;
       this.phase = 'flight';
+      this.tape = this.reviews === null ? null : []; // filmed, in case of an lbw
       this.hud.hint('');
       this.seam = V.norm([1, this.bowler.spin ? 0.6 : 0.12, this.bowler.spin ? 0.5 : (this.ball.curve || 0) * -0.8]);
       this.seamSpin = this.bowler.spin ? 14 : 3;
@@ -1335,12 +1345,134 @@
       const b = this.ball;
       const shot = this.swung();
       this.sound.pad();
-      const verdict = part === 'pad' ? CK.lbw(b, shot) : null;
+      const film = part === 'pad' && this.tape;
+      const verdict = film ? CK.Review.umpire(CK.Review.facts(b, shot), this.rnd) : part === 'pad' ? CK.lbw(b, shot) : null;
+      const r = film && verdict.out ? this.film(b, shot) : null;
       b.v = [(this.rnd() - 0.3) * 3, 1 + this.rnd(), -1.5 - this.rnd() * 2];
       this.loose = b;
+      if (r && this.reviews > 0) return this.given(r);
+      if (r) return this.wicket('lbw', 'LBW', `${this.truth(r)}. No reviews left`);
       if (verdict && verdict.out) return this.wicket('lbw', 'LBW', 'Hitting the stumps');
       if (verdict) this.sound.gasp();
       this.finish(0, verdict ? 'Not out' : 'On the body', verdict ? `Struck on the pad, ${verdict.why}` : 'Get in line or get out of the way');
+    }
+
+    // ---- reviewing an lbw ---------------------------------------------------------
+    // How many you have left. Null where there are none and the umpire is never wrong.
+    // An innings of ten wickets has three; in a career Test you get one for the match.
+    get reviews() {
+      if (this.inCareer) return this.match && this.match.inns ? this.match.reviews ?? 1 : null;
+      return this.opts.mode === 'score' && this.opts.level === 'test' ? this.inn.reviews ?? 3 : null;
+    }
+
+    film(b, shot) {
+      const { Review } = CK;
+      this.tape.push(Review.snap(this.gt, b.p, this.bat));
+      const f = Review.facts(b, shot);
+      const land = b.pitched && this.tape.find((s) => s.p[2] >= b.pitched[1]);
+      const landed = land && { p: b.pitched, t: land.t };
+      // Which pad it gets to first, as drawn: the front one, if it is in the way.
+      const [fx, fz] = this.bat.feet.at[0];
+      const stop = Math.min(b.p[2] - 0.3, Math.abs(b.p[0] - fx) < 0.17 ? fz - 0.36 : 9);
+      return { stop, tape: this.tape, path: Review.path(b), landed, track: Review.track(f), says: Review.partner(f, this.rnd).say };
+    }
+
+    truth(r) {
+      const { verdict, why } = r.track;
+      return verdict === 'not' ? `Replays had it ${why.replace(/^hit you/, 'hitting you').replace(/^pitched/, 'pitching')}` : verdict === 'call' ? "Replays had it as umpire's call" : 'Hitting the stumps';
+    }
+
+    // The finger goes up. The wicket only counts once you have decided.
+    given(r) {
+      this.phase = 'dead';
+      this.deadT = 99;
+      this.umpire = 'out';
+      this.celebrate = this.gt;
+      this.sound.cheer(0.7);
+      this.hud.call('LBW', 'Given out', 'out', 1400);
+      this.review = { ...r, stage: 'given', t: 0 };
+      // Closing the game now doesn't undo it.
+      if (this.inCareer) {
+        this.match.given = this.bowler.name;
+        this.saveCareer();
+      }
+    }
+
+    reviewing(dt) {
+      const r = this.review;
+      const { Review } = CK;
+      r.t += dt;
+      const first = Math.max(r.tape[0].t, r.tape[r.tape.length - 1].t - 0.62); // as it comes past the camera
+      const last = r.tape[r.tape.length - 1].t;
+      if (r.stage === 'given') {
+        if (r.t < 1.4) return;
+        r.stage = 'ask';
+        r.t = 0;
+        this.hud.clearCall();
+        this.hud.card(null);
+        this.input.unlock(); // so the mouse can reach the buttons
+        const who = this.inCareer ? this.match.mate : this.inn.bats[this.inn.other].name;
+        this.hud.ask({ who, says: r.says, left: this.reviews });
+      }
+      if (r.stage === 'ask') {
+        // Round and round in slow motion, with a pause as it hits the pad.
+        const T = (last - first) / 0.35;
+        r.at = first + Math.min(1, (r.t % (T + 1)) / T) * (last - first);
+        const left = Math.ceil(Review.THINK - r.t);
+        this.hud.count(left);
+        if (left <= 0) this.decide(false);
+        return;
+      }
+      if (r.stage !== 'track') return;
+      const T = (last - first) / 0.45;
+      r.at = first + Math.min(1, r.t / T) * (last - first);
+      const since = r.t - T;
+      r.on = clamp((since - 2) / 0.9, 0, 1);
+      const rows = since > 3.3 ? 3 : since > 1.2 ? 2 : since > 0.4 ? 1 : 0;
+      if (rows !== r.rows) this.hud.tracking(r.track.rows, (r.rows = rows));
+      if (since < 4.5) return;
+      r.stage = 'done';
+      this.umpire = null;
+      const { verdict, why } = r.track;
+      if (verdict === 'not') {
+        this.settle();
+        this.sound.cheer(0.4);
+        return this.finish(0, 'Not out', `${why[0].toUpperCase()}${why.slice(1)}. You keep your review`);
+      }
+      if (verdict === 'out') (this.inCareer ? this.match : this.inn).reviews = this.reviews - 1;
+      this.settle();
+      this.wicket('lbw', 'Out', verdict === 'call' ? "Umpire's call. You keep your review" : 'Hitting the stumps. Review lost');
+    }
+
+    decide(yes) {
+      const r = this.review;
+      if (!r || r.stage !== 'ask' || this.paused) return;
+      this.hud.ask(null);
+      this.input.lock();
+      if (yes) {
+        Object.assign(r, { stage: 'track', t: 0, on: 0, rows: 0 });
+        return this.hud.tracking(r.track.rows, 0);
+      }
+      this.settle();
+      this.review = null;
+      this.snap = true;
+      this.wicket('lbw', 'LBW', this.truth(r));
+    }
+
+    settle() {
+      if (this.inCareer) delete this.match.given;
+    }
+
+    // Showing the replay, rather than play itself.
+    get replay() {
+      const r = this.review;
+      return r && r.stage !== 'given' && this.phase === 'dead' ? r : null;
+    }
+
+    endReview() {
+      this.review = null;
+      this.hud.ask(null);
+      this.hud.tracking(null);
     }
 
     looseBall(dt) {
@@ -1571,6 +1703,7 @@
     }
 
     endInnings() {
+      this.endReview();
       if (this.inCareer) return this.endMatch();
       this.showInnings(null);
       $('sumNews').textContent = '';
@@ -1692,6 +1825,7 @@
       }
       if (code === 'KeyM') return this.sound.setMuted(!this.sound.muted);
       if (!this.live()) return;
+      if (this.replay) return code === 'KeyR' ? this.decide(true) : code === 'KeyN' && this.decide(false);
       if (code === 'KeyV') {
         this.opts.view = this.opts.view === 'keeper' ? 'helmet' : 'keeper';
         this.applyOpts();
@@ -1751,6 +1885,7 @@
       const busy = this.live() && (this.phase === 'runup' || this.phase === 'flight');
       if (busy !== this.busy) document.body.classList.toggle('busy', (this.busy = busy));
       document.body.classList.toggle('salute', !!this.salute);
+      document.body.classList.toggle('review', !!this.replay);
       const aspect = this.input.w / this.input.h;
       if (aspect !== this.aspect) {
         this.aspect = aspect;
@@ -1758,9 +1893,10 @@
       }
       if (this.live()) {
         const n = Math.max(1, Math.round(dt * 1000));
-        for (let i = 1; i <= n; i++) this.step(dt / n, now + this.lead - dt * 1000 * (1 - i / n));
+        if (!this.replay) for (let i = 1; i <= n; i++) this.step(dt / n, now + this.lead - dt * 1000 * (1 - i / n));
         if (this.phase === 'play') this.play(dt);
-        if (this.phase === 'dead') {
+        if (this.phase === 'dead' && this.review && this.review.stage !== 'done') this.reviewing(dt);
+        else if (this.phase === 'dead') {
           this.deadT -= dt;
           if (this.deadT <= 0 && !this.cutting) {
             this.cutting = true;
@@ -1798,6 +1934,7 @@
         c.fov = 0.72;
         return;
       }
+      if (this.replay) return CK.Review.camera(c, this.aspect);
       if (this.salute) {
         // In front of the batter, far enough back for the raised bat to fit.
         const a = 0.22 - (this.gt - this.salute.t0) * 0.05;
@@ -1864,7 +2001,8 @@
       this.drawField(dt, playing);
 
       const bat = this.bat;
-      if (this.salute && playing) CK.drawSalute(R, bat, this.salute.kind, this.gt - this.salute.t0, SALUTE_AT);
+      if (this.replay) this.drawReplay(this.replay);
+      else if (this.salute && playing) CK.drawSalute(R, bat, this.salute.kind, this.gt - this.salute.t0, SALUTE_AT);
       else if (playing) {
         // In the helmet the bat is right in front of you, so its arc is shallower.
         const inHelmet = this.opts.view === 'helmet';
@@ -1891,8 +2029,9 @@
         }
       }
 
-      if (playing && this.opts.marker && !this.salute) this.zone(dt);
-      if (playing) this.drawTheBall(dt);
+      if (this.tape && this.phase === 'flight') this.tape.push(CK.Review.snap(this.gt, this.ball.p, bat));
+      if (playing && this.opts.marker && !this.salute && !this.replay) this.zone(dt);
+      if (playing && !this.replay) this.drawTheBall(dt);
 
       this.dust = this.dust.filter((d) => this.time - d.t < 0.4);
       for (const d of this.dust) {
@@ -2005,11 +2144,31 @@
       }
     }
 
+    drawReplay(r) {
+      const R = this.R;
+      const cam = this.cam;
+      let p;
+      if (r.stage === 'ask') {
+        // Just what a camera at the bowler's end saw.
+        const s = CK.Review.at(r.tape, r.at);
+        // Stop it on the front of the pad, not inside it.
+        const z = r.stop;
+        const k = r.tape.findIndex((q) => q.p[2] > z);
+        p = s.p[2] > z && k > 0 ? V.lerp(r.tape[k - 1].p, r.tape[k].p, (z - r.tape[k - 1].p[2]) / (r.tape[k].p[2] - r.tape[k - 1].p[2])) : s.p;
+        const pose = CK.batPose(s.bat, this.batCam.pos, 1);
+        CK.drawBat(R, s.bat, pose, 1);
+        CK.drawBatter(R, s.bat, pose, { alpha: 1 });
+      } else p = CK.Review.draw(R, cam, r, r.at, r.on);
+      const px = (2 * Math.tan(cam.fov / 2)) / Math.max(400, R.canvas.clientHeight);
+      CK.drawBall(R, p, V.norm(this.seam || [1, 0.1, 0]), V.len(V.sub(p, cam.pos)) * px * 3);
+    }
+
     drawField(dt, playing) {
       const R = this.R;
+      if (this.replay && this.replay.stage !== 'ask') return; // tracking shows only the pitch, stumps and ball
       const target = this.ball && playing ? this.ball.p : [0, 1, -1];
       const inPlay = this.phase === 'play';
-      const party = this.umpire === 'out' && this.phase === 'dead' && this.gt - this.celebrate > 0.15;
+      const party = !this.replay && this.umpire === 'out' && this.phase === 'dead' && this.gt - this.celebrate > 0.15;
       // Once the bowler goes after the ball he is a fielder like any other.
       const r0 = this.res;
       const fielding = playing && r0 && r0.man && r0.man.bowler && (this.phase === 'dead' || (inPlay && this.tp > Math.min(r0.man.react, r0.t - 0.28)));

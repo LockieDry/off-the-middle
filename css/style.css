@@ -66,6 +66,20 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 #callSmall:empty { display: none; }
 #call.big #callBig { font-size: 58px; background: var(--willow); color: var(--board); }
 #call.out #callBig { font-size: 58px; background: var(--red); }
+#ask { position: absolute; left: 50%; bottom: 24px; width: min(420px, calc(100vw - 16px)); transform: translateX(-50%); padding: 14px 16px 10px; background: var(--board); border-radius: 6px; pointer-events: auto; }
+#ask p { margin: 0; }
+#ask p:first-child { font-size: 18px; line-height: 1.3; }
+#askWho { color: var(--willow); }
+#ask .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 6px; }
+#ask button { margin: 0; padding: 12px; font-size: 19px; }
+#track { position: absolute; left: 50%; bottom: 24px; width: min(340px, calc(100vw - 16px)); transform: translateX(-50%); margin: 0; padding: 0; list-style: none; }
+#track li { display: grid; grid-template-columns: 1fr 1.4fr; align-items: stretch; margin-top: 4px; min-height: 40px; background: var(--board); border-radius: 4px; overflow: hidden; line-height: 40px; padding-left: 14px; font-size: 17px; }
+#track b { text-align: center; font-weight: 600; }
+#track .out b { background: var(--red); }
+#track .not b { background: #2c7a48; }
+#track .call b { background: #c98a1b; color: var(--board); }
+/* Nothing over the replay but the decision. */
+.review #score, .review #map, .review #hud #card, .review #hint { visibility: hidden; }
 #hint { position: absolute; left: 50%; bottom: 22%; transform: translateX(-50%); padding: 6px 16px; background: var(--cream); color: var(--board); border-radius: 4px; font-size: 18px; opacity: 0; }
 #hint.on { opacity: 1; }
 
@@ -333,4 +347,11 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
   .touch #call { top: 8px; padding: 0 200px; }
   .touch #hint { bottom: calc(12px + env(safe-area-inset-bottom)); }
   .touch #hud #card { right: auto; width: 250px; }
+}
+/* Clear of the top of the stumps. */
+body.review #hud #call { top: calc(56px + env(safe-area-inset-top)); }
+@media (max-height: 500px) {
+  body.review #hud #call { top: 6px; }
+  body.review #hud #callBig { font-size: 26px; }
+  #ask, #track { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: 12px; transform: none; width: 270px; }
 }

@@ -36,6 +36,15 @@
   <button id="pauseBtn" aria-label="Pause"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg></button>
   <div id="call"><div id="callBig"></div><div id="callSmall"></div></div>
   <div id="hint"></div>
+  <ul id="track" aria-live="polite" hidden></ul>
+  <section id="ask" aria-label="Review the lbw" hidden>
+    <p><b id="askWho"></b> <span id="askSays"></span></p>
+    <div class="pair">
+      <button id="askYes" class="go">Review</button>
+      <button id="askNo">Walk off</button>
+    </div>
+    <p class="ends"><span id="askLeft"></span><span><b id="askCount"></b> seconds</span></p>
+  </section>
 </div>
 
 <main id="menu" class="screen on">
@@ -214,6 +223,7 @@
 <script src="js/fielding.js"></script>
 <script src="js/renderer.js"></script>
 <script src="js/figures.js"></script>
+<script src="js/review.js"></script>
 <script src="js/input.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/hud.js"></script>

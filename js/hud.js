@@ -51,6 +51,32 @@
       $('hint').classList.toggle('on', !!text);
     }
 
+    // Given out lbw: what your partner thinks, and whether to review.
+    ask(q) {
+      $('ask').hidden = !q;
+      if (!q) return;
+      $('askWho').textContent = `${q.who}:`;
+      $('askSays').textContent = q.says;
+      $('askLeft').textContent = `${q.left} review${q.left === 1 ? '' : 's'} left`;
+    }
+
+    count(n) {
+      if ($('askCount').textContent !== String(n)) $('askCount').textContent = n;
+    }
+
+    // The ball-tracking checks, of which the first `n` have come up.
+    tracking(rows, n = 0) {
+      $('track').hidden = !rows;
+      if (rows) $('track').replaceChildren(...rows.map(([name, says, k], i) => {
+        const li = document.createElement('li');
+        const b = document.createElement('b');
+        li.className = i < n ? k : '';
+        b.textContent = i < n ? says : '';
+        li.append(name, b);
+        return li;
+      }));
+    }
+
     clearCall() {
       clearTimeout(this.callT);
       $('call').className = '';
