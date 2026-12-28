@@ -440,7 +440,7 @@
     // Is this view of the scenery, near enough to the dot, the one in `d`?
     same(d, cam, w, h) {
       return (
-        d && d.w === w && d.h === h && this.cheer < 0.01 && Math.abs(d.wear - this.wear) < 0.004 &&
+        d && d.w === w && d.h === h && d.flip === cam.flip && this.cheer < 0.01 && Math.abs(d.wear - this.wear) < 0.004 &&
         Math.max(Math.abs(cam.yaw - d.yaw), Math.abs(cam.pitch - d.pitch), Math.abs(cam.fov - d.fov)) < 1.5e-4 &&
         V.len(V.sub(cam.pos, d.pos)) < 1e-3
       );
@@ -460,7 +460,7 @@
       this.scenery(cam, vp, ax, aspect);
       // Take the snapshot only when the camera has stopped: here on the second frame.
       const still = this.same(this.seen, cam, w, h);
-      this.seen = { w, h, pos: cam.pos.slice(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, wear: this.wear };
+      this.seen = { w, h, flip: cam.flip, pos: cam.pos.slice(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, wear: this.wear };
       if (still) {
         gl.activeTexture(gl.TEXTURE1);
         if (!this.pic || this.pic.w !== w || this.pic.h !== h) {
@@ -510,7 +510,7 @@
       gl.uniform3fv(pr.u.uU, ax.up);
       gl.uniform3fv(pr.u.uF, ax.fwd);
       const t = Math.tan(cam.fov / 2);
-      gl.uniform2f(pr.u.uTan, t * aspect, t);
+      gl.uniform2f(pr.u.uTan, t * aspect * cam.flip, t);
       gl.uniform1f(pr.u.uT, this.clock);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
     }
@@ -663,6 +663,8 @@
       const gl = this.gl;
       const aspect = this.resize();
       const proj = M4.persp(cam.fov, aspect, 0.08, 420);
+      proj[0] *= cam.flip;
+      gl.frontFace(cam.flip < 0 ? gl.CW : gl.CCW); // a mirror turns every face round
       const vp = M4.mul(proj, M4.view(cam));
       const ax = cam.axes();
       const { width: w, height: h } = this.canvas;
@@ -753,6 +755,7 @@
       this.yaw = 0; // 0 looks at the bowler, + turns to the off side
       this.pitch = -0.15;
       this.fov = 0.84;
+      this.flip = 1; // -1 shows everything as in a mirror, for a left-hander
     }
     axes() {
       const cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
@@ -764,7 +767,7 @@
     toPlane(nx, ny, aspect, pz) {
       const { fwd, right, up } = this.axes();
       const t = Math.tan(this.fov / 2);
-      const d = V.mad(V.mad(fwd, right, nx * t * aspect), up, ny * t);
+      const d = V.mad(V.mad(fwd, right, nx * this.flip * t * aspect), up, ny * t);
       const k = (pz - this.pos[2]) / Math.min(-0.05, d[2]);
       return [this.pos[0] + d[0] * k, this.pos[1] + d[1] * k];
     }
@@ -773,7 +776,7 @@
       const d = V.sub(p, this.pos);
       const z = V.dot(d, fwd);
       const t = Math.tan(this.fov / 2);
-      return [V.dot(d, right) / (z * t * aspect), V.dot(d, up) / (z * t), z];
+      return [(this.flip * V.dot(d, right)) / (z * t * aspect), V.dot(d, up) / (z * t), z];
     }
   }
 

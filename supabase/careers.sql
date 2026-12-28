@@ -91,6 +91,7 @@ declare
   form int;
   innings int;
   top int;
+  more int; -- extra runs the selectors want from an older player
 begin
   select * into c from public.careers where id = p_career for update;
   if not found then
@@ -130,10 +131,13 @@ begin
     select e.runs from public.career_innings i, lateral (values (1, i.runs), (2, i.runs2)) e(nth, runs)
     where i.career = c.id and i.match > c.since and e.runs is not null order by i.match desc, e.nth desc limit 5
   ) f;
-  if c.stage < 3 and form >= (array[90, 115, 145])[c.stage + 1] then
+  -- Careers start at 17 and ten matches are a year: DEBUT, YEAR, DOUBT and MORE in js/career.js.
+  -- Being dropped by the local club ends a career in the browser; here it just stays there.
+  more := 10 * greatest(0, 17 + p_match / 10 - 34);
+  if c.stage < 3 and form >= (array[90, 115, 145])[c.stage + 1] + more then
     c.stage := c.stage + 1;
     c.since := p_match;
-  elsif c.stage > 0 and innings >= 5 and form < (array[0, 25, 35, 45])[c.stage + 1] then
+  elsif c.stage > 0 and innings >= 5 and form < (array[0, 25, 35, 45])[c.stage + 1] + more then
     c.stage := c.stage - 1;
     c.since := p_match;
   end if;
@@ -238,6 +242,8 @@ alter table public.careers add column if not exists pass text;
 alter table public.careers add column if not exists retired boolean not null default false;
 -- Sponsors signed: see js/sponsors.js. Only for show, so the rules aren't checked here.
 alter table public.careers add column if not exists deals jsonb not null default '[]'::jsonb;
+-- Bats left-handed.
+alter table public.careers add column if not exists left_handed boolean not null default false;
 -- A name with a password belongs to one career.
 create unique index if not exists careers_login on public.careers (lower(name)) where pass is not null;
 
@@ -268,7 +274,7 @@ end $$;
 -- has it already or knows the password.
 create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'log', coalesce((
+  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'left', c.left_handed, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
       'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors, 'y', i.drawn,
       't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', case when i.is_out2 then 'out' else '' end, 'f', i.fours2, 'x', i.sixes2) end) order by i.match)
@@ -349,6 +355,15 @@ begin
   update public.careers set deals = p_deals where id = p_career;
   return found;
 end $$;
+create or replace function public.save_hand(p_career uuid, p_left boolean) returns boolean
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.careers set left_handed = coalesce(p_left, false) where id = p_career;
+  return found;
+end $$;
+revoke all on function public.save_hand(uuid, boolean) from public;
+grant execute on function public.save_hand(uuid, boolean) to anon, authenticated;
+
 revoke all on function public.save_deals(uuid, jsonb) from public;
 grant execute on function public.save_deals(uuid, jsonb) to anon, authenticated;
 

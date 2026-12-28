@@ -25,11 +25,34 @@
   const MATES = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
   const LAST = 5;
 
-  const C = { STAGES, COUNTRIES, LAST };
+  // Age goes by the matches played, ten to a year: a real state season, or a year of Tests
+  // for a country that plays plenty. It is the same at every level, so getting picked
+  // sooner never makes you older.
+  const YEAR = 10;
+  const DEBUT = 17;
+  // Batters are at their best until their early thirties. After FADE it gets harder (see
+  // CK.aged in js/batting.js). From DOUBT the selectors want MORE runs from five innings
+  // with every year: nobody is made to stop, but form has to be better and better.
+  const FADE = 33;
+  const DOUBT = 35;
+  const MORE = 10;
+
+  const C = { STAGES, COUNTRIES, LAST, FADE, DOUBT };
 
   // log entries: { s: stage, r: runs, b: balls, o: how out ('' = not out), f: fours, x: sixes, w: won, v: against,
   // d: longest six in metres, e: what sponsors paid, y: drawn, z: tied, t: your second innings { r, b, o, f, x } }
-  C.create = (name, country) => ({ v: 1, name, country, stage: 0, since: 0, log: [], deals: [], live: null, id: null, sent: 0 });
+  // `left`: bats left-handed. `handDue`: that hasn't been saved online yet.
+  // `done`: too old and out of form for even the local club to pick.
+  C.create = (name, country, left = false) => ({ v: 1, name, country, left, handDue: left, stage: 0, since: 0, done: false, log: [], deals: [], live: null, id: null, sent: 0 });
+
+  C.age = (c) => DEBUT + Math.floor(c.log.length / YEAR);
+  // How far past your best you are: 0 up to FADE, 1 ten years later.
+  C.fade = (c) => clamp((C.age(c) - FADE) / 10, 0, 1.2);
+  // What the selectors want from five innings, at your age.
+  C.want = function (c) {
+    const more = MORE * Math.max(0, C.age(c) - DOUBT + 1);
+    return { need: STAGES[c.stage].need + more, floor: STAGES[c.stage].floor + more };
+  };
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
 
@@ -210,13 +233,16 @@
     return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c) };
   }
 
-  // 1 = picked for the next level, -1 = dropped, 0 = as you were.
+  // 1 = picked for the next level, -1 = dropped, 0 = as you were. Dropped from the local
+  // club, there is nowhere left to go: `done` is set.
   C.review = function (c) {
-    const st = STAGES[c.stage];
+    if (c.done) return 0;
+    const st = C.want(c);
     const form = C.form(c);
     const sum = form.reduce((a, b) => a + b, 0);
     const move = sum >= st.need ? 1 : form.length >= LAST && sum < st.floor ? -1 : 0;
-    if (move) {
+    if (move < 0 && !c.stage) c.done = true;
+    else if (move) {
       c.stage += move;
       c.since = c.log.length;
     }
@@ -232,7 +258,11 @@
   C.merge = function (c, saved) {
     c.id = saved.id;
     c.pass = !!saved.pass;
-    const signed = CK.Sponsors.merge(c, saved.deals);
+    let signed = CK.Sponsors.merge(c, saved.deals);
+    if (!c.handDue && typeof saved.left === 'boolean' && saved.left !== !!c.left) {
+      c.left = saved.left;
+      signed = true;
+    }
     if (saved.log.length <= c.sent) return signed;
     const extra = saved.log.slice(c.sent);
     const mine = c.log.slice(c.sent);
@@ -246,11 +276,12 @@
     // Work the level out again from the start.
     c.log = [];
     c.stage = c.since = 0;
+    c.done = false;
     for (const i of log) {
       c.log.push({ ...i, s: c.stage });
       C.review(c);
     }
-    if (c.live && c.live.stage !== c.stage) c.live = null;
+    if (c.live && (c.done || c.live.stage !== c.stage)) c.live = null;
     return true;
   };
 

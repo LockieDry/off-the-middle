@@ -60,7 +60,7 @@
     radar(g) {
       const { c, w, h } = ctx2d($('radar'));
       const s = Math.min(w / (2 * P.BOUND.a), h / (2 * P.BOUND.b)) * 0.94;
-      const X = (x) => w / 2 + x * s;
+      const X = (x) => w / 2 + x * s * g.flip;
       const Y = (z) => h / 2 + (z - P.BOUND.z) * s;
       c.fillStyle = 'rgba(38,72,38,.92)';
       c.beginPath();
@@ -144,7 +144,7 @@
       c.setLineDash([]);
       if (k.u !== undefined) {
         const r = P.BALL_R * s;
-        const x = clamp(k.u * s * (hw / (k.hw * s)), -w / 2 + r, w / 2 - r);
+        const x = clamp(k.flip * k.u * s * (hw / (k.hw * s)), -w / 2 + r, w / 2 - r);
         const y = clamp(k.v * s, -spot + r, h - spot - r);
         c.fillStyle = k.hit ? '#a3221c' : 'rgba(163,34,28,.5)';
         c.beginPath();

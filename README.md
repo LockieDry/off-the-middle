@@ -61,6 +61,8 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
+| Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
+| Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |
 | Test matches: time, scoring, declarations | `js/testmatch.js` (check with `node test/testmatch.js`) |
 | World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
@@ -76,7 +78,8 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | What the menu shows first, and what is folded away | the `fold` rows in `index.html`, `showForm` in `js/game.js` |
 
 `node test/sim.js` bats thousands of balls with simulated players to check the
-balance (add a level, e.g. `node test/sim.js test`, for one level only).
+balance (add a level, e.g. `node test/sim.js test`, for one level only; `AGE=40` for an
+ageing batter, `LEFT=1` for a left-hander).
 `test/drive.js` is a console helper for playing exact shots in the browser, and
 `test/perf.js` measures how smoothly it runs.
 `node test/shots.js` lists the shot each mouse movement plays at each kind of ball,
@@ -84,7 +87,7 @@ balance (add a level, e.g. `node test/sim.js test`, for one level only).
 `node test/captain.js` how the field reacts to different batters,
 `test/finger.js` plays with real touch events in the browser,
 `node test/yorkers.js` how often bowlers land what they try,
-`node test/career.js` how long it takes to get to Test cricket (and that one career
+`node test/career.js` how long it takes to get to Test cricket, and how careers end (and that one career
 on two devices stays in step), `test/passwords.js` is a pretend database for trying
 career passwords in the browser, `node test/sponsors.js` checks sponsor deals and how
 full the bat gets, and

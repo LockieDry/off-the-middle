@@ -40,6 +40,33 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   C.merge(e, saved(all.slice(0, 3)));
   check('live match from an old level is dropped', e.stage === 1 && !e.live);
 }
+// Age: ten matches a year whatever the level, and which hand you bat with.
+{
+  const check = (what, ok) => {
+    if (!ok) throw new Error(`age: ${what}`);
+  };
+  const inn = (r, s = 0) => ({ s, r, b: 40, o: 'out', f: 1, x: 0, w: true, v: 'x' });
+  const c = C.create('x', 'India', true);
+  check('starts at 17', C.age(c) === 17 && !C.fade(c));
+  const play = (n, r) => {
+    for (let i = 0; i < n && !c.done; i++) {
+      c.log.push(inn(r, c.stage));
+      C.review(c);
+    }
+  };
+  play(100, 0);
+  check('27 after 100, and the local club puts up with anyone young', C.age(c) === 27 && !c.done && C.want(c).floor === 0);
+  const t = { ...c, log: c.log.map((i) => ({ ...i, s: 3 })) };
+  check('the same at every level', C.age(t) === 27);
+  play(200, 5);
+  check(`not picked any more (${C.age(c)})`, c.done && c.stage === 0 && C.age(c) === 37);
+  const saved = { id: 'a', name: 'x', country: 'India', left: true, log: c.log.slice() };
+  const d = C.fromSaved(saved);
+  check('the same on another device', d.done && d.left && d.log.length === c.log.length);
+  const e = C.create('x', 'India', true);
+  C.merge(e, { ...saved, left: false, log: [] });
+  check('a hand not sent yet is kept', e.left);
+}
 for (const who in WHO) {
   const reach = [], peak = [0, 0, 0, 0], end = [0, 0, 0, 0];
   const at = [[], [], [], []];
@@ -79,4 +106,33 @@ for (const who in WHO) {
   }
   reach.sort((a, b) => a - b);
   console.log(`${who.padEnd(9)} reached Tests ${reach.length / 2}% of careers, typically after ${reach[reach.length >> 1] || '-'} matches; after 80 matches at ${end.map((n, i) => `${C.STAGES[i].name} ${n / 2}%`).join(', ')}; won ${Math.round((100 * wins) / games)}%; you face ${Math.round((100 * faced) / all)}% of balls; averages ${at.map((l) => (l.length ? C.stats(l).average.toFixed(0) : '-')).join('/')}; dropped ${(drops / 200).toFixed(1)} times`);
+}
+
+// How careers end, if they play on for as long as anyone will have them. Getting out goes
+// up with age about as much as AGE=43 does in test/sim.js.
+for (const who in WHO) {
+  const last = [];
+  for (let k = 0; k < 60; k++) {
+    const rnd = CK.rng(k + 1);
+    const c = C.create('x', 'Australia');
+    let test = 0;
+    while (!c.done && c.log.length < 430) {
+      const m = C.open(c, rnd);
+      const [o, f, s] = WHO[who][c.stage];
+      const risk = o * (1 + 0.6 * C.fade(c));
+      while (!C.ended(m) || C.rest(m, rnd)) {
+        const r = rnd();
+        if (r < risk) C.ball(m, 0, 'b');
+        else if (r < risk + f) C.ball(m, 4, '', true);
+        else C.ball(m, r < risk + f + s ? 1 : 0, '');
+        if (!C.ended(m) && m.due) C.others(m, rnd);
+      }
+      if (c.stage === 3) test = C.age(c);
+      C.finish(c, rnd);
+    }
+    last.push([C.age(c), test]);
+  }
+  const mid = (l) => l.sort((a, b) => a - b)[l.length >> 1];
+  const tests = last.map((l) => l[1]).filter(Boolean);
+  console.log(`${who.padEnd(9)} last Test at ${tests.length ? mid(tests) : '-'}, nobody picks them after ${mid(last.map((l) => l[0]))} (${Math.min(...last.map((l) => l[0]))}-${Math.max(...last.map((l) => l[0]))})`);
 }

@@ -65,7 +65,9 @@
       this.solid = 1;
       this.batSolid = 1;
       this.bat = new CK.Bat(CK.LEVELS.backyard);
-      this.bowler = CK.BOWLERS[0];
+      this.left = false;
+      this.bowlers = CK.BOWLERS; // as they come at this batter
+      this.bowler = this.bowlers[0];
       this.setField(false);
       this.setView();
       this.bindUi();
@@ -91,7 +93,22 @@
     }
     get level() {
       const l = (this.inCareer && this.career ? CK.LEVELS[CK.Career.STAGES[this.career.stage].level] : CK.LEVELS[this.opts.level]) || CK.LEVELS.backyard;
-      return this.input.touch ? CK.forTouch(l) : l;
+      const mine = this.input.touch ? CK.forTouch(l) : l;
+      return this.inCareer && this.career ? CK.aged(mine, CK.Career.fade(this.career)) : mine;
+    }
+
+    // Stand right- or left-handed. Only careers have a choice.
+    face() {
+      const left = !!(this.inCareer && this.career && this.career.left);
+      if (left === this.left) return;
+      this.left = left;
+      this.cam.flip = this.batCam.flip = left ? -1 : 1;
+      const k = this.bowlers.indexOf(this.bowler);
+      this.bowlers = left ? CK.BOWLERS.map(CK.toLeft) : CK.BOWLERS;
+      this.bowler = this.bowlers[Math.max(0, k)];
+      this.setView();
+      for (const [side, x] of [['leg', left ? 276 : 44], ['off', left ? 44 : 276]]) document.querySelectorAll(`#compass .${side}`).forEach((el) => el.setAttribute('x', x));
+      $('compass').setAttribute('aria-label', `Swing directions: up drives it straight along the ground, down ramps it over the keeper, left goes to the ${left ? 'off' : 'leg'} side, right goes to the ${left ? 'leg' : 'off'} side, holding still blocks. Start below the ball to hit it in the air`);
     }
 
     // In the nets at the easier levels the bowling meets you where you are: two
@@ -193,13 +210,27 @@
           $(id).classList.toggle('on', me);
           $(id).setAttribute('aria-pressed', me);
         }
-        $('countryRow').hidden = on;
+        $('countryRow').hidden = $('handRow').hidden = on;
         $('cPass').autocomplete = on ? 'current-password' : 'new-password';
         $('cGo').textContent = on ? 'Carry on my career' : 'Start my career';
         $('cHelp').textContent = on ? '' : 'Opens your career on any device. At least 6 characters, and not one you use elsewhere.';
         $('cNote').textContent = '';
       };
       joining(false);
+      const press = (ids, k) => ids.forEach((id, i) => {
+        $(id).classList.toggle('on', i === k);
+        $(id).setAttribute('aria-pressed', i === k);
+      });
+      this.pressHand = (left) => press(['myRight', 'myLeft'], left ? 1 : 0);
+      const newHand = (left) => {
+        this.newLeft = left;
+        press(['cRight', 'cLeft'], left ? 1 : 0);
+      };
+      newHand(false);
+      $('cRight').addEventListener('click', () => newHand(false));
+      $('cLeft').addEventListener('click', () => newHand(true));
+      $('myRight').addEventListener('click', () => this.setHand(false));
+      $('myLeft').addEventListener('click', () => this.setHand(true));
       $('cNew').addEventListener('click', () => joining(false));
       $('cJoin').addEventListener('click', () => joining(true));
       $('newCareer').addEventListener('submit', (e) => {
@@ -274,6 +305,17 @@
       } catch (e) { /* storage blocked: the career lasts as long as the page */ }
     }
 
+    setHand(left) {
+      const c = this.career;
+      if (!c || !!c.left === left) return;
+      c.left = left;
+      c.handDue = true;
+      this.saveCareer();
+      this.showCareer();
+      // Anything already on its way to the database left without this.
+      Promise.resolve(this.sending).then(() => c === this.career && this.sendCareer());
+    }
+
     // Start a career, or carry one on, with a name and password.
     async openCareer() {
       const say = (text, id) => {
@@ -296,7 +338,7 @@
           if (!got.career) return say(got.error, 'cPass');
           c = CK.Career.fromSaved(got.career);
         } else {
-          c = CK.Career.create(name, country);
+          c = CK.Career.create(name, country, this.newLeft);
           c.id = await CK.Scores.openCareer(name, country, password);
           c.pass = true;
         }
@@ -376,6 +418,12 @@
           keep();
         }
         if (together && !CK.Sponsors.same(CK.Sponsors.tidy(c), saved.deals)) await CK.Scores.saveDeals(c.id, CK.Sponsors.tidy(c));
+        if (c.handDue) {
+          const left = !!c.left;
+          await CK.Scores.saveHand(c.id, left);
+          if (left === !!c.left) c.handDue = false;
+          keep();
+        }
       } catch (e) { /* try again after the next match */ }
     }
 
@@ -383,7 +431,7 @@
     showForm(box) {
       const C = CK.Career;
       const c = this.career;
-      const st = C.STAGES[c.stage];
+      const st = C.want(c);
       const form = C.form(c);
       const sum = form.reduce((a, b) => a + b, 0);
       const make = (tag, cls, ...kids) => {
@@ -401,7 +449,7 @@
       const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : String(form[i]))));
       last.setAttribute('aria-label', 'Your last five innings');
       box.replaceChildren(goal, bar, last);
-      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', `Under ${st.floor} from five and you're dropped`));
+      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
     }
 
     showCareer() {
@@ -409,6 +457,7 @@
       const c = this.career;
       const on = this.inCareer;
       this.sure = null;
+      this.face();
       $('careerBox').hidden = !on;
       $('newCareer').hidden = !!c;
       $('myCareer').hidden = !c;
@@ -422,9 +471,11 @@
       $('passForm').hidden = !c || (c.pass && !this.changing);
       $('passUser').value = c ? c.name : '';
       $('passWhy').textContent = this.changing ? 'New password, at least 6 characters' : 'Set a password to open this career on any device. At least 6 characters, and not one you use elsewhere.';
-      $('play').hidden = on && !c;
+      $('play').hidden = on && (!c || !!c.done);
+      $('myHandRow').hidden = !on || !c;
       $('play').textContent = !on ? 'Go out to bat' : c && c.live ? (c.live.wait ? 'Start your second innings' : `Carry on batting, ${c.live.runs} not out`) : 'Play the next match';
       if (!on || !c) return;
+      this.pressHand(!!c.left);
       const S = CK.Sponsors;
       const stuck = S.active(c).length;
       const offer = !!S.offer(c);
@@ -435,12 +486,12 @@
       $('accountHint').textContent = c.pass ? '' : 'Set a password';
       $('accountHint').className = c.pass ? '' : 'new';
       $('cStage').textContent = c.name;
-      $('cSide').textContent = c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`;
+      $('cSide').textContent = `Age ${C.age(c)}, ${c.done ? 'not selected' : c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`}`;
       const T = CK.TestMatch;
       const tests = c.stage === 3 || c.log.some((i) => i.s === 3);
       const wtc = tests ? CK.Championship.view(c) : null;
       const up = c.stage === 3 && wtc.next;
-      $('cLive').textContent = c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up)}` : '';
+      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up)}` : '';
       $('wtcFold').hidden = !tests;
       if (tests) {
         this.showWtc($('menuWtc'), wtc);
@@ -448,6 +499,7 @@
         $('wtcHint').textContent = wtc.champions ? `${wtc.champions.join(' and ')} won` : up && up.final ? 'In the final' : p >= 0 && wtc.rows[p].m ? `${c.country} ${['1st', '2nd', '3rd'][p] || `${p + 1}th`}` : wtc.years;
       }
       this.showForm($('cForm'));
+      if (c.done) $('cForm').replaceChildren();
       const rows = C.STAGES.map((st, i) => [st.name, C.stats(c.log.filter((x) => x.s === i))]).filter(([, t]) => t.matches);
       const all = C.stats(c.log);
       if (rows.length !== 1) rows.push(['Career', all]);
@@ -617,6 +669,7 @@
       $('sumWtc').hidden = $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
       $('again').textContent = 'Second innings';
+      $('again').hidden = false;
       $('back').textContent = 'Carry on later';
       this.screen('summary');
       this.offerUpdate();
@@ -625,7 +678,7 @@
     endMatch() {
       const C = CK.Career;
       const c = this.career;
-      const was = c.stage;
+      const was = C.age(c);
       const T = CK.TestMatch;
       if (C.rest(c.live, this.rnd)) return this.showRest();
       const deals = CK.Sponsors.active(c);
@@ -639,16 +692,20 @@
       $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
-      news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
+      news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : c.done ? `At ${C.age(c)}, you've been left out by the local club, and nobody else is calling. That's the end of a career of ${matches(c.log.length)}.` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
+      const age = C.age(c);
+      if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${age === C.FADE + 1 ? ' The ball is starting to seem a little quicker.' : age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
       $('sumWtc').hidden = true;
       if (m.inns) this.showWtc($('sumWtc'), CK.Championship.view(c));
       this.showForm($('sumForm'));
+      if (c.done) $('sumForm').replaceChildren();
       if (move > 0) this.sound.cheer(1);
       this.showPay(fee, paid);
       this.showSponsors($('sumSponsors'), this.sponsorNews(deals));
       $('sumTable').hidden = $('saveForm').hidden = true;
       $('saveNote').textContent = '';
       $('again').textContent = 'Next match';
+      $('again').hidden = !!c.done;
       $('back').textContent = 'My career';
       this.screen('summary');
       this.offerUpdate();
@@ -859,7 +916,8 @@
     }
 
     start() {
-      if (this.inCareer && !this.career) return this.toMenu();
+      if (this.inCareer && (!this.career || this.career.done)) return this.toMenu();
+      this.face();
       this.sound.start();
       this.input.lock();
       this.screen(null);
@@ -881,11 +939,11 @@
       this.inn = {
         runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, longest: 0, limit: ATTEMPT(this.opts.level), declared: false, over: [], recent: [], striker: 0, other: 1, next: 2,
         bats: (short ? XI.map(() => 'You') : XI).map((name) => ({ name, runs: 0, balls: 0, fours: 0, out: null })),
-        bowls: CK.BOWLERS.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
+        bowls: this.bowlers.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
         pair: [0, 1], spell: [0, 0], end: 0,
       };
       const deals = this.inCareer ? CK.Sponsors.active(this.career) : [];
-      this.R.stickers(deals.length ? CK.Sponsors.sheet(deals) : null);
+      this.R.stickers(deals.length ? CK.Sponsors.sheet(deals, this.left) : null);
       if (this.inCareer) {
         // One wicket, and pick up where you were if you left in the middle.
         const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
@@ -922,11 +980,11 @@
     // ---- bowling changes and field ----------------------------------------------
     pickBowler() {
       if (this.opts.mode === 'nets') {
-        const all = CK.BOWLERS;
+        const all = this.bowlers;
         this.bowler = this.opts.bowler === 'all' ? all[Math.floor(this.nets.balls / 6) % all.length] : all[+this.opts.bowler];
         return;
       }
-      this.bowler = CK.BOWLERS[this.inn.pair[this.inn.end]];
+      this.bowler = this.bowlers[this.inn.pair[this.inn.end]];
     }
 
     // How old the innings is, in overs. In a match your partner faces some of them.
@@ -1041,6 +1099,8 @@
     release() {
       const overs = this.age();
       this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel, book: this.book, men: this.men, wear: this.worn() });
+      // It only seems quicker when you're older: the speed gun says what it always did.
+      this.ball.kph = Math.round(this.ball.kph / (this.level.haste || 1));
       this.ball.start = this.gt;
       this.bat.done = false;
       this.bat.best = null;
@@ -1064,7 +1124,7 @@
       this.gt += dt;
       const bat = this.bat;
       const k = this.input.keys;
-      const dir = (k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0);
+      const dir = this.cam.flip * ((k.KeyD || k.ArrowRight ? 1 : 0) - (k.KeyA || k.ArrowLeft ? 1 : 0));
       if (this.phase !== 'play') bat.side = clamp(bat.side + dir * 1.5 * dt, -0.35, 0.6);
       const want = (k.KeyW || k.ArrowUp ? 1 : 0) - (k.KeyS || k.ArrowDown ? 1 : 0);
       if (want) bat.footTarget = want;
@@ -1424,6 +1484,7 @@
       $('sumPay').textContent = '';
       $('sumForm').replaceChildren();
       $('again').textContent = 'Bat again';
+      $('again').hidden = false;
       $('back').textContent = 'Change settings';
       const n = this.inn;
       const short = n.limit.balls < Infinity;
@@ -1510,6 +1571,7 @@
       const card = {
         ball: `${b.kph} km/h ${b.label}, ${length}${line && `, ${line}`}`,
         hw: bat.hw,
+        flip: this.cam.flip,
         u: h ? h.u : c.u,
         v: h ? h.v : c.v,
         hit: !!h,
@@ -1746,7 +1808,7 @@
       if (playing && this.phase !== 'flight' && this.mapDue <= 0) {
         this.mapDue = this.phase === 'play' ? 0.03 : 0.25;
         this.hud.radar({
-          men: this.men, traces: this.traces, ballP: this.phase === 'play' ? this.ball.p : null,
+          flip: this.cam.flip, men: this.men, traces: this.traces, ballP: this.phase === 'play' ? this.ball.p : null,
           runnersZ: this.runners(), fieldLabel: this.field.label + ' field',
         });
       }

@@ -2,6 +2,7 @@
 //
 // Axes, as seen from behind a right-handed batter:
 //   x  right = off side      y  up      z  towards the wicketkeeper
+// Left-handers play in the same space, and the camera flips the picture.
 // The striker's popping crease is z = 0; the ball travels in +z.
 (function (root) {
   const CK = (root.CK = root.CK || {});

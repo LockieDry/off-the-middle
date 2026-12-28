@@ -83,7 +83,7 @@
   // over: the deal it would replace }, or null.
   S.offer = function (c) {
     const n = c.log.length;
-    if (!n || (c.deals || []).some((d) => d.m === n)) return null;
+    if (!n || c.done || (c.deals || []).some((d) => d.m === n)) return null;
     const last = c.log[n - 1];
     const have = S.active(c);
     if (have.length && made(last) < GOOD[last.s] && c.stage <= last.s) return null;
@@ -168,11 +168,13 @@
   };
 
   // The whole back of the blade, shoulder at the top, for the game to wrap round the bat.
-  S.sheet = function (deals) {
+  // For a left-hander the picture is flipped, so this is too and the names still read.
+  S.sheet = function (deals, left) {
     const el = document.createElement('canvas');
     const w = (el.width = 256);
     const h = (el.height = 1024);
     const c = el.getContext('2d');
+    if (left) c.setTransform(-1, 0, 0, 1, w, 0);
     for (const d of deals) {
       const [a, b] = SPOTS[d.k];
       c.save();

@@ -40,6 +40,14 @@
     ...l, width: l.width * 1.24, front: l.front * 1.2, back: l.back * 1.2, reach: l.reach + 0.02, lag: l.lag + 0.018, hold: l.hold + 0.01,
   });
 
+  // Getting older (`w` from CK.Career.fade: 0 in your prime, 1 at 43). The eyes and hands
+  // are slower: the ball seems quicker, there is less time to meet it, near misses miss
+  // and less of the bat is middle. Check with AGE=40 in test/sim.js.
+  CK.aged = (l, w) => (!w ? l : {
+    ...l, haste: 1 + 0.12 * w, pace: l.pace * (1 + 0.12 * w), width: l.width * (1 - 0.15 * w), front: l.front * (1 - 0.3 * w), back: l.back * (1 - 0.3 * w),
+    reach: l.reach * (1 - 0.6 * w), lag: l.lag * (1 - 0.3 * w), hold: l.hold * (1 - 0.3 * w), power: 1 + (l.power - 1) * (1 - 0.8 * w),
+  });
+
   const HALF_W = 0.054;
   const TOE = 0.17; // sweet spot to toe
   const SHOULDER = 0.4; // sweet spot to where the blade ends

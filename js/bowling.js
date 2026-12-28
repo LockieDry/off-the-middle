@@ -13,6 +13,11 @@
     { name: 'Vance', style: 'Leg-spin', pace: [76, 88], relX: 0.35, relY: 2.0, spin: 1, turn: 5.2, drift: 0.2, dip: 0.45, wrong: 0.14, runUp: 6, arm: 1 },
   ];
 
+  // The same bowler to a left-hander. Everything is worked out as for a right-hander,
+  // with x towards the off side, and the picture is flipped (`flip` in CK.Camera). So a
+  // right-armer comes from the other side here, and an off-break turns away.
+  CK.toLeft = (b) => ({ ...b, relX: -b.relX, arm: -b.arm, ...(b.spin && { spin: -b.spin }) });
+
   CK.lengthName = (z) => {
     const d = CK.P.STUMPS_Z - z;
     if (d < 1.6) return 'full toss';
@@ -99,7 +104,7 @@
       spec.lenZ = { full: -1.6, good: -3.1 }[kind] ?? -7.2;
       spec.lenZ += err() * 0.45;
       spec.lineX = { full: 0.12, good: bowler.spin < 0 ? 0.1 : 0.2, 'short wide': 0.45, 'short body': 0.05 }[kind] + err() * 0.14;
-      label = googly ? 'googly' : bowler.spin < 0 ? 'off-break' : 'leg-break';
+      label = googly ? 'googly' : /^Off/.test(bowler.style) ? 'off-break' : 'leg-break';
     } else {
       const { bouncer, yorker, inswing } = bowler;
       const rest = 0.8 - bouncer - yorker;
@@ -111,7 +116,7 @@
       }, bowler, state), rnd);
       // The ones at the stumps are mostly the inswingers; outswing starts wider.
       const inward = rnd() < (/off/.test(kind) ? 0 : /full|good/.test(kind) ? inswing / straight : inswing);
-      // Inswing to a right-hander moves off -> leg (-x).
+      // Inswing moves off -> leg (-x), whichever hand you bat with.
       spec.curve = (inward ? -1 : 1) * bowler.swing * age * level.move * rnd.range(0.3, 1.15);
       spec.turn = err() * bowler.seam * DEG * level.move;
       spec.eb = 0.55 + err() * 0.02;

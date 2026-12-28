@@ -58,6 +58,7 @@
             </div>
             <div class="set"><label for="cName">Your name</label><input id="cName" type="text" maxlength="16" spellcheck="false" autocomplete="username"></div>
             <div class="set" id="countryRow"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
+            <div class="set" id="handRow"><span>You bat</span><span class="row" role="group" aria-label="You bat"><button type="button" id="cRight">Right-handed</button><button type="button" id="cLeft">Left-handed</button></span></div>
             <div class="set"><label for="cPass">Password</label><input id="cPass" type="password" maxlength="40" autocomplete="new-password"></div>
             <p class="note" id="cHelp"></p>
             <button class="go" id="cGo">Start my career</button>
@@ -119,8 +120,8 @@
           <circle cx="160" cy="103" r="13" fill="#a3221c"/><path d="M151 93c6 6 6 14 0 20M169 93c-6 6-6 14 0 20" stroke="#f0e9d2" stroke-width="1.4" fill="none" stroke-dasharray="2 2"/>
           <g fill="#f0e9d2" text-anchor="middle" font-size="14">
             <text x="160" y="21">Straight drive</text><text x="160" y="195">Ramp over the keeper</text>
-            <text x="44" y="99">Leg side</text><text x="44" y="117" class="dim">pull, flick</text>
-            <text x="276" y="99">Off side</text><text x="276" y="117" class="dim">cut, cover</text>
+            <text class="leg" x="44" y="99">Leg side</text><text x="44" y="117" class="leg dim">pull, flick</text>
+            <text class="off" x="276" y="99">Off side</text><text x="276" y="117" class="off dim">cut, cover</text>
           </g>
         </svg>
         <ul class="keys">
@@ -133,6 +134,7 @@
         </ul>
         </details>
         <details class="fold" id="setFold"><summary>Settings<span id="setHint"></span></summary>
+        <div class="set" id="myHandRow" hidden><span>You bat</span><span class="row" role="group" aria-label="You bat"><button type="button" id="myRight">Right-handed</button><button type="button" id="myLeft">Left-handed</button></span></div>
         <div class="set mouse"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
         <div class="set"><span>Running</span><span class="row" role="group" aria-label="Running"><button data-opt="running" data-val="auto">Automatic</button><button data-opt="running" data-val="manual">My call</button></span></div>
         <div class="set"><span>View</span><span class="row" role="group" aria-label="View"><button data-opt="view" data-val="keeper">Behind</button><button data-opt="view" data-val="helmet">Helmet</button></span></div>
