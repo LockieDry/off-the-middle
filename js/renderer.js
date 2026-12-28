@@ -21,8 +21,11 @@
 
   const COMMON = `
   const vec3 SUN=vec3(${SUN.map((v) => v.toFixed(4)).join(',')});
-  const vec3 SUNC=vec3(1.45,1.32,1.08);
-  const vec3 HAZE=vec3(.56,.68,.80);
+  // Under cloud the sun goes, the light from the sky evens out and the distance turns grey.
+  uniform highp float uCloud;
+  #define SUNC (vec3(1.45,1.32,1.08)*(1.-.72*uCloud))
+  #define AMB (1.+.42*uCloud)
+  #define HAZE mix(vec3(.56,.68,.80),vec3(.60,.64,.68),uCloud)
   vec3 tone(vec3 c){ c=c*1.02; c=c/(1.+c*.28); return pow(clamp(c,0.,1.),vec3(1./2.2)); }
   vec3 haze(vec3 c,float d){ return mix(c,HAZE,1.-exp(-d*.0021)); }`;
 
@@ -47,12 +50,12 @@
   precision highp float; in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vE; out vec4 o;
   uniform vec3 uCam; uniform float uShadow; ${COMMON}
   void main(){
-    if(uShadow>.5){ o=vec4(.02,.04,.03,.42); return; }
+    if(uShadow>.5){ o=vec4(.02,.04,.03,.42*(1.-.66*uCloud)); return; }
     vec3 n=normalize(vN), v=normalize(uCam-vW); if(!gl_FrontFacing) n=-n;
     vec3 a=pow(vC.rgb,vec3(2.2));
     float d=max(0.,dot(n,SUN)*.86+.14);
     vec3 amb=mix(vec3(.20,.25,.14),vec3(.46,.55,.68),n.y*.5+.5);
-    vec3 c=a*(amb+SUNC*d);
+    vec3 c=a*(amb*AMB+SUNC*d);
     c+=SUNC*vE.y*pow(max(0.,dot(n,normalize(SUN+v))),42.);
     c+=a*vE.z;
     c+=HAZE*a*.25*pow(1.-max(0.,dot(n,v)),3.);
@@ -72,7 +75,7 @@
     vec3 a=pow(t.rgb/t.a,vec3(2.2));
     vec3 amb=mix(vec3(.20,.25,.14),vec3(.46,.55,.68),n.y*.5+.5);
     // Shaded more gently than the wood, so the lettering reads on both sides.
-    vec3 c=a*(amb+SUNC*(max(0.,dot(n,SUN))*.6+.34));
+    vec3 c=a*(amb*AMB+SUNC*(max(0.,dot(n,SUN))*.6+.34));
     c+=SUNC*.10*pow(max(0.,dot(n,normalize(SUN+v))),30.);
     float k=t.a*uAlpha; o=vec4(tone(c)*k,k);
   }`;
@@ -82,7 +85,7 @@
   void main(){ vW=vec3(a.x*260.,0.,a.y*260.); gl_Position=uVP*vec4(vW,1.); }`;
 
   const GROUND_FS = `#version 300 es
-  precision highp float; in vec3 vW; out vec4 o; uniform vec3 uCam; uniform float uWear; ${COMMON} ${NOISE}
+  precision highp float; in vec3 vW; out vec4 o; uniform vec3 uCam; uniform float uWear,uGrass,uDust; ${COMMON} ${NOISE}
   float rect(vec2 p,vec2 c,vec2 h,vec2 aa){ vec2 d=abs(p-c)-h; vec2 m=1.-smoothstep(-aa,aa,d); return m.x*m.y; }
   void main(){
     vec2 p=vW.xz; float dist=length(vW-uCam);
@@ -105,6 +108,8 @@
     float grain=fbm(p*vec2(26.,9.)), blot=fbm(p*vec2(1.6,.7)+9.);
     vec3 clay=mix(vec3(.50,.40,.235),vec3(.63,.53,.335),blot)*(.82+.3*mix(.5,grain,detail));
     clay=mix(clay,vec3(.34,.38,.17),.20*(1.-uWear)*smoothstep(.35,.7,blot));
+    clay=mix(clay,vec3(.25,.36,.13)*(.75+.5*grain),uGrass*(.40+.35*blot)*(1.-.8*uWear));
+    clay=mix(clay,vec3(.66,.50,.32)*(.86+.24*grain),uDust*.6);
     float rough=0.;
     rough+=smoothstep(1.,.2,length((p-vec2(.35,-.5))/vec2(.8,.9)));
     rough+=smoothstep(1.,.2,length((p-vec2(.5,-17.))/vec2(.8,1.3)));
@@ -125,7 +130,7 @@
     float r=(e-1.)*70.; float ra=max(.02,fwidth(r));
     g*=1.-.35*smoothstep(.5,.1,abs(r-.3));
     g=mix(g,vec3(.88,.87,.82),1.-smoothstep(.10,.10+ra,abs(r)));
-    vec3 c=g*(vec3(.40,.47,.56)+SUNC*SUN.y);
+    vec3 c=g*(vec3(.40,.47,.56)*AMB+SUNC*SUN.y);
     o=vec4(tone(haze(c,dist)),1.);
   }`;
 
@@ -137,9 +142,10 @@
     vec3 d=normalize(uF+uR*vP.x*uTan.x+uU*vP.y*uTan.y);
     float h=max(d.y,0.);
     vec3 c=mix(vec3(.62,.74,.86),vec3(.13,.32,.66),pow(clamp(h*1.5,0.,1.),.62));
+    c=mix(c,vec3(.60,.64,.69),uCloud*.8);
     vec2 q=d.xz/(d.y+.11)*1.15+uT*.004;
-    float k=smoothstep(.50,.80,fbm(q)+.16*fbm(q*3.1))*smoothstep(.01,.13,d.y);
-    c=mix(c,mix(vec3(.74,.78,.84),vec3(1.12,1.10,1.06),fbm(q*1.7+3.)),k*.85);
+    float k=smoothstep(.50-.34*uCloud,.80-.20*uCloud,fbm(q)+.16*fbm(q*3.1))*smoothstep(.01,.13,d.y);
+    c=mix(c,mix(vec3(.74,.78,.84),vec3(1.12,1.10,1.06),fbm(q*1.7+3.))*(1.-.30*uCloud),k*.85);
     c+=SUNC*.5*pow(max(0.,dot(d,SUN)),220.);
     o=vec4(tone(c),1.);
   }`;
@@ -187,7 +193,7 @@
       float frame=step(.19,f.x)*step(f.x,.81)*step(.23,f.y)*step(f.y,.85);
       c=mix(c,vec3(.80,.79,.73),frame); c=mix(c,vec3(.10,.15,.19),win);
     }
-    vec3 l=k==2?vec3(1.5):vec3(.95,.95,.92)+.35*SUNC*max(0.,-normalize(vW-vec3(0.,0.,-8.8)).x*.8+.2);
+    vec3 l=k==2?vec3(1.5-.3*uCloud):vec3(.95,.95,.92)+.35*SUNC*max(0.,-normalize(vW-vec3(0.,0.,-8.8)).x*.8+.2);
     o=vec4(tone(haze(c*l,length(vW-uCam))),1.);
   }`;
 
@@ -395,6 +401,7 @@
       gl.bindVertexArray(null);
       this.ribData = [];
       this.wear = 0.3;
+      this.cloud = this.grass = this.dust = 0; // the weather and the kind of pitch
       this.cheer = 0;
       this.quality = 1; // lowered by the game on machines that can't keep up
       this.shot = null; // the view the snapshot was taken from
@@ -441,14 +448,29 @@
     same(d, cam, w, h) {
       return (
         d && d.w === w && d.h === h && d.flip === cam.flip && this.cheer < 0.01 && Math.abs(d.wear - this.wear) < 0.004 &&
+        d.cloud === this.cloud && d.grass === this.grass && d.dust === this.dust &&
         Math.max(Math.abs(cam.yaw - d.yaw), Math.abs(cam.pitch - d.pitch), Math.abs(cam.fov - d.fov)) < 1.5e-4 &&
         V.len(V.sub(cam.pos, d.pos)) < 1e-3
       );
     }
 
+    // Every shader that is lit needs to know how cloudy it is.
+    light() {
+      const gl = this.gl;
+      if (this.lit === this.cloud) return;
+      this.lit = this.cloud;
+      for (const k in this.prog) {
+        const { p, u } = this.prog[k];
+        if (!u.uCloud) continue;
+        gl.useProgram(p);
+        gl.uniform1f(u.uCloud, this.cloud);
+      }
+    }
+
     // Lay down the scenery: from the snapshot if there is one for this view.
     backdrop(cam, vp, ax, aspect, w, h) {
       const gl = this.gl;
+      this.light();
       if (this.same(this.shot, cam, w, h)) {
         gl.disable(gl.DEPTH_TEST);
         gl.useProgram(this.prog.copy.p);
@@ -460,7 +482,7 @@
       this.scenery(cam, vp, ax, aspect);
       // Take the snapshot only when the camera has stopped: here on the second frame.
       const still = this.same(this.seen, cam, w, h);
-      this.seen = { w, h, flip: cam.flip, pos: cam.pos.slice(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, wear: this.wear };
+      this.seen = { w, h, flip: cam.flip, pos: cam.pos.slice(), yaw: cam.yaw, pitch: cam.pitch, fov: cam.fov, wear: this.wear, cloud: this.cloud, grass: this.grass, dust: this.dust };
       if (still) {
         gl.activeTexture(gl.TEXTURE1);
         if (!this.pic || this.pic.w !== w || this.pic.h !== h) {
@@ -501,6 +523,8 @@
       gl.uniformMatrix4fv(pr.u.uVP, false, vp);
       gl.uniform3fv(pr.u.uCam, cam.pos);
       gl.uniform1f(pr.u.uWear, this.wear);
+      gl.uniform1f(pr.u.uGrass, this.grass);
+      gl.uniform1f(pr.u.uDust, this.dust);
       gl.bindVertexArray(this.quad);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
 

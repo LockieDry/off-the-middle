@@ -148,7 +148,7 @@
     }
   };
 
-  W.about = (x) => (x.final ? 'World Test Championship final, Lord\'s' : `${nth(x.nth)} Test of ${x.of}, ${x.home ? 'at home' : 'away'}`);
+  W.about = (x, ground) => (x.final ? 'World Test Championship final, Lord\'s' : `${nth(x.nth)} Test of ${x.of}, ${ground || (x.home ? 'at home' : 'away')}`);
 
   CK.Championship = W;
   if (typeof module !== 'undefined') module.exports = CK;

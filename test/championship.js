@@ -1,5 +1,5 @@
 // Does the World Test Championship add up?   node test/championship.js
-['math', 'sponsors', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
+['math', 'sponsors', 'conditions', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
 const CK = globalThis.CK;
 const C = CK.Career;
 const W = CK.Championship;

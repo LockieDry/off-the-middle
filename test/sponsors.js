@@ -1,6 +1,6 @@
 // Sponsors: that deals start, renew, end and follow you between devices as they should,
 // and how full the bat gets for players of different ability.
-['math', 'sponsors', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
+['math', 'sponsors', 'conditions', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
 const CK = globalThis.CK;
 const S = CK.Sponsors;
 const C = CK.Career;

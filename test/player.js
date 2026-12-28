@@ -5,7 +5,7 @@
   const browser = typeof window !== 'undefined';
   if (!browser) {
     globalThis.Node = class {}; // only the drawing needs a real one
-    ['math', 'sponsors', 'testmatch', 'championship', 'career', 'player'].forEach((f) => require('../js/' + f));
+    ['math', 'sponsors', 'conditions', 'testmatch', 'championship', 'career', 'player'].forEach((f) => require('../js/' + f));
   }
   const CK = globalThis.CK;
   const C = CK.Career;

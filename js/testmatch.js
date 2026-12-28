@@ -6,6 +6,7 @@
 //   gone  balls of match time used      inns  every innings so far, the last one is on now
 //   pos   wickets down when you go in   my    your finished innings
 //   end   { won, drawn, text } once it is over
+// The pitch, the weather and any rain to come are from js/conditions.js.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const { clamp } = CK;
@@ -40,7 +41,7 @@
     const i = now(m);
     const n = m.inns.length - 1;
     let rate = RATE;
-    let wkt = WICKET * (1 + WEAR * CK.crumble(m.gone / FULL)) * (i.us ? 1 : 1 / m.q) * i.luck * (i.wkts >= 7 ? 1.5 : i.wkts < 3 ? 0.9 : 1);
+    let wkt = WICKET * (1 + WEAR * CK.crumble(CK.Conditions.wear(m, m.gone / FULL))) * CK.Conditions.pitch(m).hard * (CK.Conditions.cloud(m, T.day(m)) > 0.5 ? 1.08 : 1) * (i.us ? 1 : 1 / m.q) * i.luck * (i.wkts >= 7 ? 1.5 : i.wkts < 3 ? 0.9 : 1);
     if (i.target) {
       const want = (i.target - i.runs) / Math.max(1, left(m) / 6);
       if (want > 5.5 || (want > RATE && i.wkts >= 7)) {
@@ -88,7 +89,15 @@
       m.wkts = i.wkts;
     }
     if (m.gone % 6) return;
-    if (m.gone % SESSION === 0) m.brk = ['Lunch', 'Tea', 'Stumps'][(m.gone / SESSION - 1) % 3];
+    // Rain: the rest of the session, or of the day, is lost.
+    if (m.rain && m.rain.length && m.gone >= m.rain[0].at) {
+      const { to } = m.rain.shift();
+      if (to > m.gone) {
+        m.wet = (to - m.gone) / 6;
+        m.gone = to;
+        m.brk = 'Rain stops play';
+      }
+    } else if (m.gone % SESSION === 0) m.brk = ['Lunch', 'Tea', 'Stumps'][(m.gone / SESSION - 1) % 3];
     if (!T.over(m) && declares(m)) i.dec = true;
   };
 

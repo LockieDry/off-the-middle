@@ -502,7 +502,8 @@
       const tests = c.stage === 3 || c.log.some((i) => i.s === 3);
       const wtc = tests ? CK.Championship.view(c) : null;
       const up = c.stage === 3 && wtc.next;
-      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up)}` : '';
+      const spot = up && CK.Conditions.venue(c, up);
+      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}. ${CK.Conditions.about(c.live, T.day(c.live))}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
       $('wtcFold').hidden = !tests;
       if (tests) {
         this.showWtc($('menuWtc'), wtc);
@@ -962,7 +963,7 @@
       $('quit').textContent = this.opts.mode === 'score' ? 'Leave without saving' : this.inCareer ? 'Leave, and carry on later' : 'Leave the ground';
       const test = this.inCareer && this.match.inns ? this.match : null;
       this.showInnings(test, $('pauseInns'));
-      $('pauseStand').textContent = test ? `${CK.TestMatch.stand(test)}. You're ${test.runs} not out.` : '';
+      $('pauseStand').textContent = test ? `${CK.TestMatch.stand(test)}. You're ${test.runs} not out. ${CK.Conditions.about(test, CK.TestMatch.day(test))}` : this.inCareer && this.match ? CK.Conditions.about(this.match) : '';
       this.screen('pauseBox');
       this.sync();
     }
@@ -1032,8 +1033,10 @@
         this.refresh();
         const T = CK.TestMatch;
         const inAt = m.start[1] ? `You come in at ${m.team} for ${m.wkts}` : 'You open the batting';
-        const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : inAt)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. ${inAt}` : `Batting first. ${inAt}`;
-        const pitch = m.inns && T.day(m) > 3 ? `. The pitch is ${T.day(m) > 4 ? 'crumbling' : 'wearing'}: watch for turn and seam.` : '';
+        const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie, m.ground)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : inAt)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. ${inAt}` : `Batting first. ${inAt}`;
+        const gone = m.inns ? CK.crumble(this.worn()) : 0;
+        const about = CK.Conditions.about(m, m.inns ? T.day(m) : 1);
+        const pitch = gone > 0.35 ? `. The pitch is ${gone > 0.75 ? 'crumbling' : 'wearing'}: watch for turn and seam.` : about && `. ${about}`;
         return this.hud.call(`Against ${m.against}`, say + pitch, '', pitch ? 4200 : 3200);
       }
       const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
@@ -1060,7 +1063,16 @@
 
     // How worn the pitch is, from 0 to 1, over the five days of a Test.
     worn() {
-      return this.inCareer && this.match && this.match.inns ? clamp(this.match.gone / CK.TestMatch.FULL, 0, 1) : 0;
+      return this.inCareer && this.match ? CK.Conditions.wear(this.match, this.match.inns ? this.match.gone / CK.TestMatch.FULL : 0) : 0;
+    }
+
+    // The pitch and today's sky, in career matches.
+    get pitch() {
+      return this.inCareer && this.match ? CK.Conditions.pitch(this.match) : null;
+    }
+    get cloud() {
+      const m = this.inCareer && this.match;
+      return m ? CK.Conditions.cloud(m, m.inns ? CK.TestMatch.day(m) : 1) : 0;
     }
 
     changeEnds() {
@@ -1163,7 +1175,7 @@
 
     release() {
       const overs = this.age();
-      this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel, book: this.book, men: this.men, wear: this.worn() });
+      this.ball = CK.planDelivery(this.bowler, { level: { ...this.level, pace: this.level.pace * (1 + 0.07 * this.pace) }, rnd: this.rnd, over: overs, rel: this.rel, book: this.book, men: this.men, wear: this.worn(), pitch: this.pitch, cloud: this.cloud });
       // It only seems quicker when you're older: the speed gun says what it always did.
       this.ball.kph = Math.round(this.ball.kph / (this.level.haste || 1));
       this.ball.start = this.gt;
@@ -1516,7 +1528,11 @@
           const said = this.partnerBats();
           const m = this.match;
           const score = `${m.team} for ${m.wkts}`;
-          if (m.brk) this.hud.call(m.brk, `Day ${Math.ceil(m.gone / (CK.TestMatch.FULL / 5))}, ${score}. ${said}`, '', 3400);
+          // Overnight the sky can change, which matters: cloud means swing.
+          const day = Math.ceil(m.gone / (CK.TestMatch.FULL / 5));
+          const sky = [day, day + 1].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
+          const change = /Rain/.test(m.brk) ? ` ${plural(m.wet, 'over')} lost.` : m.brk === 'Stumps' && day < 5 && sky[0] !== sky[1] ? ` Tomorrow will be ${sky[1]}${sky[1] === 'cloudy' ? ', so expect swing' : ''}.` : '';
+          if (m.brk) this.hud.call(m.brk, `Day ${Math.ceil(m.gone / (CK.TestMatch.FULL / 5))}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
           else this.hud.call(score, said, '', 3000);
           m.brk = '';
           if (CK.Career.ended(this.match)) this.endInnings();
@@ -1827,6 +1843,10 @@
       CK.drawStumps(R, P.STUMPS_FAR, this.broken && this.broken.far ? this.broken : null);
       R.cheer += (clamp(1 - (this.time - (this.cheerT ?? -99)) / 2.6, 0, 1) - R.cheer) * ease(dt, 0.15);
       R.wear = this.opts.mode === 'nets' || !this.inn ? 0.35 : this.inCareer && this.match && this.match.inns ? this.worn() : clamp(this.inn.balls / 360, 0, 1);
+
+      R.cloud = this.cloud;
+      R.grass = this.pitch ? this.pitch.grass || 0 : 0;
+      R.dust = this.pitch ? this.pitch.dust || 0 : 0;
 
       const playing = this.phase !== 'menu' && this.phase !== 'summary';
       this.drawField(dt, playing);

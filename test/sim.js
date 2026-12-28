@@ -5,16 +5,20 @@
 //   WEAK=yorker node test/sim.js test swing   someone who can't play one kind of ball
 //   AGE=40 node test/sim.js test     an ageing batter
 //   WEAR=0.9 node test/sim.js test   a worn Test pitch (0.1 is day 1, 0.9 day 5)
+//   PITCH=green CLOUD=1 node test/sim.js test   a kind of pitch from js/conditions.js, under cloud
 //   BALLS=8000 node test/sim.js test swing   a bigger sample
 //   LEFT=1 node test/sim.js test     a left-hander
 //   node test/sim.js test swing      one level and one intent (swing|loft|block|ramp)
 const load = (f) => require('../js/' + f);
-['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding'].forEach(load);
+['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'conditions'].forEach(load);
 const CK = globalThis.CK;
 const [argA, argB] = process.argv.slice(2);
 const tables = !argA || argA === 'physics';
 const levels = !argA ? Object.keys(CK.LEVELS) : argA === 'physics' ? [] : [argA];
 const intents = argB ? [argB] : ['swing', 'loft', 'block'];
+
+const PITCH = process.env.PITCH ? CK.Conditions.PITCH[process.env.PITCH] : null;
+const WEAR = Math.max(0, (+process.env.WEAR || 0) + (PITCH ? PITCH.wear : 0));
 
 const deg = (r) => ((r * 180) / Math.PI).toFixed(0);
 
@@ -37,10 +41,10 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   const real = CK.offPitch;
   let meant = null;
   CK.offPitch = (b, ...a) => { meant = { turn: b.turn, eb: b.eb }; return real(b, ...a); };
-  const ball = CK.planDelivery(bowler, { level, rnd, over: 10, book, wear: +process.env.WEAR || 0 });
+  const ball = CK.planDelivery(bowler, { level, rnd, over: 10, book, wear: WEAR, pitch: PITCH, cloud: +process.env.CLOUD || 0 });
   count[ball.kind] = (count[ball.kind] || 0) + 1;
   if (ball.kind === process.env.WEAK) skill = { ...skill, line: skill.line * 3, time: skill.time * 2 };
-  const bat = new CK.Bat(CK.uneven(level, CK.crumble(+process.env.WEAR || 0)));
+  const bat = new CK.Bat(CK.uneven(level, CK.crumble(WEAR)));
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
   CK.offPitch = real;
@@ -55,8 +59,8 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   // There is only time to change the shot part of the way, more against spin.
   // On a worn pitch they still expect a spinner's day-one turn.
   const fair = { ...ball, ...(ball.did && meant) };
-  if (process.env.WEAR && bowler.spin) fair.turn /= 1 + CK.WORN.turn * CK.crumble(+process.env.WEAR);
-  const read = process.env.WEAR ? CK.deliveryAt(fair, bat.planeZ) || at : at;
+  if (process.env.WEAR && bowler.spin) fair.turn /= 1 + CK.WORN.turn * CK.crumble(WEAR);
+  const read = process.env.WEAR || PITCH ? CK.deliveryAt(fair, bat.planeZ) || at : at;
   const adjust = bowler.spin ? 0.7 : 0.4;
   const seen = (k) => read.p[k] + (at.p[k] - read.p[k]) * adjust;
   const tx = seen(0) + rnd.gauss() * skill.line;

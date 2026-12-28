@@ -138,7 +138,12 @@
     const tie = c.stage === 3 ? CK.Championship.view(c).next : null;
     const against = tie ? tie.against : rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
     const wkts = C.order(c.log) - TOP; // openers go in at the start
-    if (c.stage === 3) return (c.live = CK.TestMatch.open({ stage: 3, against, pos: wkts, tie }, c.country, rnd, MATES));
+    const W = CK.Conditions;
+    if (c.stage === 3) {
+      const at = W.venue(c, tie || { against, home: rnd() < 0.5 });
+      const base = { stage: 3, against, pos: wkts, tie, ground: at.ground, pitch: at.pitch, ...W.weather(at.host, 5, rnd) };
+      return (c.live = CK.TestMatch.open(base, c.country, rnd, MATES));
+    }
     const over = wkts ? 4 + 3 * wkts + Math.floor(rnd() * 5) : 0;
     const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
     const overs = (2 * st.balls) / 6;
@@ -147,7 +152,7 @@
     const target = rnd() < 0.5 ? Math.max(theirs + 1, team + 30) : 0;
     if (target) theirs = target - 1;
     return (c.live = {
-      stage: c.stage, against, team, wkts, start: [team, wkts], theirs,
+      stage: c.stage, against, ...W.local(c.country, rnd), team, wkts, start: [team, wkts], theirs,
       target,
       mate: MATES[wkts], next: wkts + 2,
       runs: 0, balls: 0, fours: 0, sixes: 0, out: '',

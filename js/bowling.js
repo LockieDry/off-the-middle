@@ -82,8 +82,9 @@
   const WORN = (CK.WORN = { turn: 0.6, rough: 0.24, seam: 0.2, low: 0.07 });
 
   // What the pitch does to this ball, on top of what the bowler meant.
-  CK.offPitch = function (ball, spin, late, rnd) {
-    const add = (deg) => (ball.turn = (ball.turn || 0) + deg * DEG);
+  // `fresh` is the chance of a fast ball moving off the grass on a new pitch.
+  CK.offPitch = function (ball, spin, late, rnd, fresh = 0, move = 1) {
+    const add = (deg) => (ball.turn = (ball.turn || 0) + deg * move * DEG);
     if (spin && rnd() < WORN.rough * late) {
       const way = Math.sign(ball.turn) || 1;
       if (rnd() < 0.65) {
@@ -93,7 +94,7 @@
       ball.turn *= 0.15;
       return 'that went straight on';
     }
-    if (!spin && rnd() < WORN.seam * late) {
+    if (!spin && rnd() < WORN.seam * late + fresh) {
       const way = rnd() < 0.5 ? -1 : 1;
       add(way * rnd.range(1.1, 2.4));
       return way < 0 ? 'that jagged in' : 'that jagged away';
@@ -105,11 +106,13 @@
     return '';
   };
 
-  // Pick a delivery. `state` = { level, over, rnd, book, men, wear }.
+  // Pick a delivery. `state` = { level, over, rnd, book, men, wear, pitch, cloud }.
+  // `pitch` is one of CK.Conditions.PITCH, `cloud` from 0 to 1.
   CK.planDelivery = function (bowler, state) {
     const { level, rnd } = state;
     const age = clamp(1 - (state.over || 0) / 70, 0.4, 1);
-    const kph = rnd.range(bowler.pace[0], bowler.pace[1]) * level.pace;
+    const on = state.pitch || { seam: 0, turn: 1, bounce: 1, pace: 1 };
+    const kph = rnd.range(bowler.pace[0], bowler.pace[1]) * level.pace * on.pace;
     // Slower bowling at lower levels eases spinners less than quicks.
     const speed = (bowler.spin ? kph / Math.sqrt(level.pace) : kph) / 3.6;
     const spec = { rel: state.rel || [bowler.relX, bowler.relY, -17.35], speed, curve: 0, dip: 0, turn: 0 };
@@ -124,7 +127,7 @@
     if (bowler.spin) {
       const googly = rnd() < (bowler.wrong || 0);
       const s = bowler.spin * (googly ? -1 : 1);
-      spec.turn = s * bowler.turn * (1 + WORN.turn * late) * DEG * level.move * rnd.range(0.55, 1.35);
+      spec.turn = s * bowler.turn * (1 + WORN.turn * late) * on.turn * DEG * level.move * rnd.range(0.55, 1.35);
       spec.curve = -s * bowler.drift * level.move * rnd.range(0.4, 1.2);
       spec.dip = bowler.dip * rnd.range(0.6, 1.2);
       spec.eb = 0.62;
@@ -147,7 +150,7 @@
       // The ones at the stumps are mostly the inswingers; outswing starts wider.
       const inward = rnd() < (/off/.test(kind) ? 0 : /full|good/.test(kind) ? inswing / straight : inswing);
       // Inswing moves off -> leg (-x), whichever hand you bat with.
-      spec.curve = (inward ? -1 : 1) * bowler.swing * age * level.move * rnd.range(0.3, 1.15);
+      spec.curve = (inward ? -1 : 1) * bowler.swing * age * (state.cloud > 0.5 ? 1 + 0.45 * state.cloud : 1) * level.move * rnd.range(0.3, 1.15);
       spec.turn = err() * bowler.seam * DEG * level.move;
       spec.eb = 0.55 + err() * 0.02;
       if (kind === 'bouncer') {
@@ -187,11 +190,14 @@
       if (short) label = bowler.spin ? 'long hop' : 'short ball';
       else if (!bowler.spin) label = 'seamer';
     }
+    spec.eb *= on.bounce;
     spec.lineX = clamp(spec.lineX, -0.3, 0.85);
     const ball = CK.aimDelivery(spec);
     ball.kph = Math.round(speed * 3.6);
     // After aiming, so it really does leave the line it was on. A full toss never lands.
-    const did = late && spec.lenZ < -1.2 ? CK.offPitch(ball, bowler.spin, late, rnd) : '';
+    // The grass goes over the first three days.
+    const fresh = on.seam * clamp(1 - (state.wear || 0) / 0.55, 0, 1);
+    const did = (late || (fresh && !bowler.spin)) && spec.lenZ < -1.2 ? CK.offPitch(ball, bowler.spin, late, rnd, fresh, level.move) : '';
     ball.label = did ? `${label} ${did}` : label;
     ball.did = did;
     ball.kind = kind;
