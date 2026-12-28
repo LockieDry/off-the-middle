@@ -10,7 +10,7 @@
     { name: 'Maddox', style: 'Right-arm fast-medium', pace: [130, 138], relX: 0.42, relY: 2.12, swing: 0.42, inswing: 0.4, seam: 0.9, bouncer: 0.08, yorker: 0.06, runUp: 17, arm: 1 },
     { name: 'Akers', style: 'Left-arm fast-medium', pace: [131, 140], relX: -0.45, relY: 2.14, swing: 0.4, inswing: 0.7, seam: 0.7, bouncer: 0.1, yorker: 0.1, runUp: 17, arm: -1 },
     { name: 'Pillay', style: 'Off-spin', pace: [80, 91], relX: 0.45, relY: 2.02, spin: -1, turn: 4.2, drift: 0.18, dip: 0.35, runUp: 6, arm: 1 },
-    { name: 'Vance', style: 'Leg-spin', pace: [76, 88], relX: 0.35, relY: 2.0, spin: 1, turn: 5.2, drift: 0.2, dip: 0.45, wrong: 0.14, runUp: 6, arm: 1 },
+    { name: 'Vance', style: 'Leg-spin', pace: [76, 88], relX: 0.35, relY: 2.0, spin: 1, turn: 5.2, drift: 0.2, dip: 0.45, runUp: 6, arm: 1 },
   ];
 
   // The same bowler to a left-hander. Everything is worked out as for a right-hander,
@@ -125,8 +125,8 @@
     let kind;
 
     if (bowler.spin) {
-      const googly = rnd() < (bowler.wrong || 0);
-      const s = bowler.spin * (googly ? -1 : 1);
+      // An off-spinner or a leg-spinner: each always turns it their own way.
+      const s = bowler.spin;
       spec.turn = s * bowler.turn * (1 + WORN.turn * late) * on.turn * DEG * level.move * rnd.range(0.55, 1.35);
       spec.curve = -s * bowler.drift * level.move * rnd.range(0.4, 1.2);
       spec.dip = bowler.dip * rnd.range(0.6, 1.2);
@@ -137,7 +137,7 @@
       spec.lenZ = { full: -1.6, good: -3.1 }[kind] ?? -7.2;
       spec.lenZ += err() * 0.45;
       spec.lineX = { full: 0.12, good: bowler.spin < 0 ? 0.1 : 0.2, 'short wide': 0.45, 'short body': 0.05 }[kind] + err() * 0.14;
-      label = googly ? 'googly' : /^Off/.test(bowler.style) ? 'off-break' : 'leg-break';
+      label = /^Off/.test(bowler.style) ? 'off-break' : 'leg-break';
     } else {
       const { bouncer, yorker, inswing } = bowler;
       const rest = 0.8 - bouncer - yorker;
