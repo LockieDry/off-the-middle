@@ -183,6 +183,20 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #pauseStand:empty { display: none; }
 #pauseStand { margin: 0 0 14px; }
 .innings { margin: 0 0 14px; }
+.card { margin-top: 16px; text-align: left; }
+.card h2 { margin: 0 0 6px; }
+.card table { font-size: 15px; font-variant-numeric: tabular-nums; }
+.card td, .card th { width: auto; padding: 5px 0 5px 7px; text-align: right; vertical-align: top; color: inherit; font-weight: 400; }
+.card thead th { color: var(--dim); font-size: 14px; }
+.card tr > :first-child { padding-left: 0; text-align: left; }
+.card tbody tr { border-top: 1px solid rgba(240, 233, 210, .1); }
+.card tbody small { display: block; color: var(--dim); font-size: 14px; }
+.card tr > :first-child { width: 48%; }
+.card tbody td { color: var(--cream); }
+.card .main, .card .in th, .card .me th { font-weight: 600; }
+.card .me th { color: var(--willow); }
+.card .total { margin-top: 0; padding: 7px 0; border-top: 1px solid rgba(240, 233, 210, .3); }
+.card table + table, .card p + table { margin-top: 8px; }
 .innings caption { text-align: left; padding: 0 0 6px; color: var(--willow); font-weight: 600; }
 .innings td { width: auto; }
 .innings td:last-child { text-align: right; }

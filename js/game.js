@@ -612,7 +612,9 @@
 
     // The innings of a Test so far, on the summary or the pause screen.
     showInnings(m, table = $('sumInns')) {
-      table.hidden = !m;
+      // The full card has the totals too, so there is no need for both.
+      table.hidden = !m || (table.id === 'sumInns' && CK.showScorecard($('sumFull'), m, false));
+      if (!m) $('sumFull').hidden = true;
       if (table.id === 'sumInns') $('sumBoard').hidden = !!m && !m.end;
       if (!m) return;
       table.caption.textContent = m.end ? `Test match against ${m.against}` : `Test match, day ${CK.TestMatch.day(m)}, ${CK.TestMatch.session(m)}`;
@@ -962,7 +964,9 @@
       $('declare').hidden = this.opts.mode !== 'score' || this.opts.level === 'backyard' || !this.inn.balls;
       $('quit').textContent = this.opts.mode === 'score' ? 'Leave without saving' : this.inCareer ? 'Leave, and carry on later' : 'Leave the ground';
       const test = this.inCareer && this.match.inns ? this.match : null;
-      this.showInnings(test, $('pauseInns'));
+      // The full card says everything the short one does.
+      this.showInnings(CK.showScorecard($('pauseCard'), test, true) ? null : test, $('pauseInns'));
+      $('pauseBox').scrollTop = 0;
       $('pauseStand').textContent = test ? `${CK.TestMatch.stand(test)}. You're ${test.runs} not out. ${CK.Conditions.about(test, CK.TestMatch.day(test))}` : this.inCareer && this.match ? CK.Conditions.about(this.match) : '';
       this.screen('pauseBox');
       this.sync();
@@ -1013,6 +1017,8 @@
         m.wait = false;
         const { runs, balls, fours, sixes } = m;
         Object.assign(this.inn, { runs, balls, fours, sixes, limit: { wkts: 1, balls: balls + CK.Career.left(m) } });
+        // In a Test, whoever has been bowling carries on.
+        if (m.inns) this.inn.pair = CK.TestMatch.ends(m);
         Object.assign(this.inn.bats[0], { name: this.career.name, runs, balls, fours });
         this.saveCareer();
       }
@@ -1502,7 +1508,10 @@
         const fielder = this.res && this.res.man && how === 'c' ? this.res.man.name : '';
         bat.out = how === 'run out' ? 'run out' : how === 'c' ? `c ${fielder} b ${this.bowler.name}` : `${how} ${how === 'lbw' ? 'b ' : ''}${this.bowler.name}`;
         if (how !== 'run out') bw.wkts++;
-        if (this.inCareer) CK.Career.ball(this.match, runs, bat.out);
+        if (this.inCareer) {
+          this.match.bowl = this.bowler.name;
+          CK.Career.ball(this.match, runs, bat.out);
+        }
         if (this.inCareer) this.saveCareer();
         if (n.wkts >= n.limit.wkts) {
           this.pending = () => this.endInnings();
@@ -1512,6 +1521,7 @@
         n.striker = n.next++;
       } else if (runs % 2 && !solo) [n.striker, n.other] = [n.other, n.striker];
       if (this.inCareer && !how) {
+        this.match.bowl = this.bowler.name;
         CK.Career.ball(this.match, runs, '', four, six, this.metres);
         this.saveCareer();
       }
@@ -1550,9 +1560,11 @@
     // The balls you don't face, up to when you are next on strike.
     partnerBats() {
       const m = this.match;
-      const { said, overs } = CK.Career.others(m, this.rnd);
+      const { said } = CK.Career.others(m, this.rnd, () => {
+        this.changeEnds();
+        return this.bowler.name;
+      });
       this.saveCareer();
-      for (let i = 0; i < overs; i++) this.changeEnds();
       this.hud.over(m.all % 6 ? m.over : []);
       this.refresh();
       return said;

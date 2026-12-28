@@ -65,6 +65,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Batting order: how form moves you up from No. 5 or down | `order()` in `js/career.js`, `up` and `down` in `STAGES` |
 | Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
 | Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |
+| Full scorecards | `mark()` in `js/testmatch.js` for the figures, `js/scorecard.js` for the page |
 | Test matches: time, scoring, declarations | `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
 | Pitches, Test grounds, cloud and rain | `js/conditions.js` (check with `PITCH=green CLOUD=1 node test/sim.js test`) |
 | World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |

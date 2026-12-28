@@ -141,7 +141,7 @@
     const W = CK.Conditions;
     if (c.stage === 3) {
       const at = W.venue(c, tie || { against, home: rnd() < 0.5 });
-      const base = { stage: 3, against, pos: wkts, tie, ground: at.ground, pitch: at.pitch, ...W.weather(at.host, 5, rnd) };
+      const base = { stage: 3, me: c.name, against, pos: wkts, tie, ground: at.ground, pitch: at.pitch, ...W.weather(at.host, 5, rnd) };
       return (c.live = CK.TestMatch.open(base, c.country, rnd, MATES));
     }
     const over = wkts ? 4 + 3 * wkts + Math.floor(rnd() * 5) : 0;
@@ -188,11 +188,16 @@
   };
 
   // Your partner faces until you are back on strike. Returns what happened, in a few
-  // words, and how many overs ended on the way.
-  C.others = function (m, rnd) {
+  // words, and how many overs ended on the way. `ends` is called as each one does, and says
+  // who bowls the next.
+  C.others = function (m, rnd, ends) {
     const st = m.inns ? CK.TestMatch.mood(m) : STAGES[m.stage];
     const k = st.rate / 3.9;
-    let overs = m.all % 6 === 0 ? 1 : 0;
+    const over = () => {
+      if (ends) m.bowl = ends();
+      return 1;
+    };
+    let overs = m.all % 6 === 0 ? over() : 0;
     let faced = 0;
     let runs = 0;
     let gone = '';
@@ -204,7 +209,7 @@
       bowled(m, got, out);
       faced++;
       runs += got;
-      if (m.all % 6 === 0) overs++;
+      if (m.all % 6 === 0) overs += over();
       if (out) {
         gone = `${m.mate} is out`;
         if (m.wkts < 10) {

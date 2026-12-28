@@ -77,13 +77,182 @@
     return n === 2 && overs >= 12 && lead > Math.min(540, 215 + 2.6 * overs);
   }
 
+  // ---- the scorecard --------------------------------------------------------------
+  // Who scored what. None of this changes how a match goes: it only shares out the runs
+  // and wickets, using numbers worked out from the match itself, so nobody else's luck
+  // is touched. An innings keeps:
+  //   bat  { n: name, r, b, f, x, h: how out }, in order    in  the two batting    face  0 or 1
+  //   bowl { b, r, w, m } for each of ATTACK's five         ends  who is bowling at each end
+  //   fow  [score, name, ball] for each wicket
+  // The first five bowl; the names of the ones you face are in js/bowling.js.
+  const ATTACK = ['Thorne', 'Maddox', 'Akers', 'Pillay', 'Vance'];
+  const SKILL = [40, 38, 42, 42, 38, 34, 27, 19, 14, 10, 7]; // roughly what each place averages
+  const TOP = {
+    Afghanistan: ['Wardak', 'Noorzai', 'Stanikzai', 'Hotak', 'Safi', 'Zaland'],
+    Australia: ['Carrick', 'Dunstan', 'Hollis', 'Mercer', 'Pike', 'Tully'],
+    Bangladesh: ['Sarkar', 'Chowdhury', 'Talukder', 'Biswas', 'Mondal', 'Sikder'],
+    England: ['Ashby', 'Fenwick', 'Hartley', 'Lonsdale', 'Pemberton', 'Selwyn'],
+    India: ['Bhandari', 'Deshmukh', 'Kulkarni', 'Menon', 'Rathore', 'Saxena'],
+    Ireland: ['Brannigan', 'Cassidy', 'Devlin', 'Garvey', 'Keogh', 'Tierney'],
+    'New Zealand': ['Aldridge', 'Cowper', 'Heke', 'Marsden', 'Ngata', 'Selby'],
+    Pakistan: ['Bhatti', 'Chaudhry', 'Gondal', 'Lodhi', 'Qureshi', 'Siddiqui'],
+    'South Africa': ['Botes', 'Dlamini', 'Kruger', 'Mokoena', 'Naidoo', 'Venter'],
+    'Sri Lanka': ['Amarasinghe', 'Dissanayake', 'Fonseka', 'Gunaratne', 'Jayalath', 'Wickrama'],
+    'West Indies': ['Baptiste', 'Charles', 'Gittens', 'Joseph', 'Prescod', 'Toussaint'],
+    Zimbabwe: ['Chigumba', 'Dube', 'Moyo', 'Ncube', 'Sibanda', 'Tembo'],
+  };
+  const side = (m, us) => (us ? m.xi : [...TOP[m.against], 'Pillay', 'Vance', 'Thorne', 'Maddox', 'Akers']);
+  // Your team's bowlers come in last: quicks first, as in ATTACK.
+  const bowlers = (m, us) => (us ? [8, 9, 10, 6, 7].map((k) => m.xi[k]) : ATTACK);
+  const luck = (m, k) => {
+    let h = Math.imul(m.gone * 31 + k * 7919 + m.inns.length * 104729 + m.inns[0].runs, 2654435761);
+    h = Math.imul(h ^ (h >>> 15), 2246822519);
+    return ((h ^ (h >>> 13)) >>> 0) / 4294967296;
+  };
+
+  const fresh = (n) => ({ n, r: 0, b: 0, f: 0, x: 0, h: '' });
+  function openCard(m, i) {
+    if (!m.xi) return; // a match from before there were scorecards
+    const xi = side(m, i.us);
+    Object.assign(i, { bat: [fresh(xi[0]), fresh(xi[1])], in: [0, 1], face: 0, bowl: ATTACK.map(() => ({ b: 0, r: 0, w: 0, m: 0 })), ends: [0, 1], spell: 0, cost: 0, fow: [] });
+  }
+
+  // Someone new at this end after a spell, the quicks back with the new ball.
+  function change(m, i, e) {
+    const over = i.balls / 6;
+    if (over && over % 80 < 2) {
+      i.ends[e] = over % 80;
+      return;
+    }
+    if (over < 10 || luck(m, 1) > 0.17) return;
+    const free = ATTACK.map((_, k) => k).filter((k) => !i.ends.includes(k) && (over % 80 > 12 || k < 3));
+    if (free.length) i.ends[e] = free[Math.floor(luck(m, 2) * free.length)];
+  }
+
+  function dismissed(m, i, bowler) {
+    const them = side(m, !i.us);
+    const b = bowlers(m, !i.us)[bowler];
+    const r = luck(m, 3);
+    if (r < 0.04) return 'run out';
+    if (r < 0.23) return `b ${b}`;
+    if (r < 0.4) return `lbw b ${b}`;
+    if (r < 0.43) return `c & b ${b}`;
+    const keeper = i.us ? 5 : m.slot === 5 ? 4 : 5;
+    if (bowler > 2 && r < 0.47) return `st ${them[keeper]} b ${b}`;
+    // One catch in three is the keeper's.
+    const others = them.filter((n, k) => n !== b && k !== keeper);
+    return `c ${luck(m, 4) < 0.34 ? them[keeper] : others[Math.floor(luck(m, 5) * others.length)]} b ${b}`;
+  }
+
+  // One ball, before it goes on the total.
+  function mark(m, i, runs, out) {
+    if (!i.bat) return;
+    const e = Math.floor(i.balls / 6) % 2;
+    const you = m.at && i.us && i.bat[m.slot] && !i.bat[m.slot].h;
+    if (i.balls % 6 === 0) {
+      const k = you ? ATTACK.indexOf(m.bowl) : -1;
+      if (k >= 0) i.ends[e] = k;
+      else change(m, i, e);
+      i.cost = 0;
+    }
+    if (you) i.face = i.in.indexOf(m.slot) ^ (m.strike ? 0 : 1);
+    else {
+      // Bowlers can't bat: the better of the two gets more of the runs and fewer of the wickets.
+      const [one, two] = [i.in[i.face], i.in[1 - i.face]].map((k) => SKILL[k]);
+      const gap = Math.log(one / two); // above 0: the better one is facing
+      if (luck(m, 7) < (out ? gap : runs ? -gap : 0) * 0.5) i.face ^= 1;
+    }
+    const bat = i.bat[i.in[i.face]];
+    const bw = i.bowl[i.ends[e]];
+    bat.r += runs;
+    bat.b++;
+    if (runs === 4) bat.f++;
+    if (runs === 6) bat.x++;
+    bw.b++;
+    bw.r += runs;
+    i.cost += runs;
+    if (out) {
+      bat.h = you && m.strike ? m.out : runs ? 'run out' : dismissed(m, i, i.ends[e]);
+      if (bat.h !== 'run out') bw.w++;
+      i.fow.push([i.runs + runs, bat.n, i.balls + 1]);
+      const next = i.bat.length;
+      if (next < 11) {
+        i.bat.push(fresh(side(m, i.us)[next]));
+        i.in[i.face] = next;
+      }
+    }
+    if (runs % 2) i.face ^= 1;
+    if (i.balls % 6 === 5) {
+      i.face ^= 1;
+      if (!i.cost) bw.m++;
+    }
+  }
+
+  // An over (or what is left of one) as separate balls: [runs, out] each.
+  function share(m, i, runs, out, balls) {
+    // The last wicket ends the innings, and you don't come in until the next over.
+    const last = i.wkts === 9 || (i.us && !m.at && i.wkts + 1 === m.pos);
+    const w = out ? (last ? balls - 1 : Math.floor(luck(m, 6) * balls)) : -1;
+    const list = Array.from({ length: balls }, (_, k) => [0, k === w]);
+    const free = list.filter((x) => !x[1]);
+    let to = runs;
+    for (let k = 0; to > 0 && k < 40; k++) {
+      const open = free.filter((x) => !x[0]);
+      if (!open.length) break;
+      const v = [4, 1, 1, 2, 4, 1, 6, 2, 1][Math.floor(luck(m, 10 + k) * 9)];
+      const least = to - 6 * (open.length - 1);
+      const got = Math.min(to, Math.max(v, least));
+      const x = open[Math.floor(luck(m, 60 + k) * open.length)];
+      x[0] = got === 5 ? 4 : got;
+      to -= x[0];
+    }
+    if (to) (free[0] || list[0])[0] += to;
+    return list;
+  }
+
+  // Who starts bowling to you, by their places in CK.BOWLERS: this end, then the other.
+  T.ends = function (m) {
+    const i = now(m);
+    if (!i.ends) return [0, 1];
+    const e = Math.floor(i.balls / 6) % 2;
+    return [i.ends[e], i.ends[1 - e]];
+  };
+
+  // Your boundaries are counted as they happen; everyone else's are worked out.
+  function mine(m) {
+    const i = now(m);
+    const b = i.bat && m.at && i.us && i.bat[m.slot];
+    if (b) Object.assign(b, { r: m.runs, b: m.balls, f: m.fours, x: m.sixes });
+  }
+
+  // Everything for a full scorecard, one for each innings so far. Null for a match that
+  // started before these were kept.
+  T.scorecard = function (m) {
+    if (!m.xi || !m.inns[0].bat) return null;
+    if (!m.end && !m.wait) mine(m);
+    return T.card(m).map((c, k) => {
+      const i = m.inns[k];
+      const on = k === m.inns.length - 1 && !T.over(m);
+      return {
+        ...c, us: i.us, on, runs: i.runs, balls: i.balls,
+        bat: i.bat.map((b, j) => ({ ...b, you: i.us && j === m.slot, how: b.h || 'not out' })),
+        rest: side(m, i.us).slice(i.bat.length),
+        bowl: bowlers(m, !i.us).map((n, j) => ({ n, ...i.bowl[j] })).filter((b) => b.b),
+        fow: i.fow,
+      };
+    });
+  };
+
   // Some balls of the innings that is on.
   T.add = function (m, runs, out, balls = 1) {
     const i = now(m);
-    i.runs += runs;
-    i.wkts += out ? 1 : 0;
-    i.balls += balls;
-    m.gone += balls;
+    for (const [r, o] of balls > 1 ? share(m, i, runs, out, balls) : [[runs, out]]) {
+      mark(m, i, r, o);
+      i.runs += r;
+      i.wkts += o ? 1 : 0;
+      i.balls++;
+      m.gone++;
+    }
     if (i.us) {
       m.team = i.runs;
       m.wkts = i.wkts;
@@ -107,6 +276,7 @@
     if (n) m.gone = Math.min(FULL, Math.ceil(m.gone / 6) * 6 + CHANGE);
     if (n === 3) i.target = T.lead(m, !us) + 1;
     m.inns.push(i);
+    openCard(m, i);
     if (us) Object.assign(m, { at: false, team: 0, wkts: 0, target: i.target });
   }
 
@@ -132,8 +302,10 @@
 
   // Your turn: a fresh innings, coming in at the fall of a wicket.
   function goIn(m, mates) {
+    const i = now(m);
+    const partner = i.bat && i.bat[i.in.find((k) => k !== m.slot)];
     Object.assign(m, {
-      at: true, start: [m.team, m.wkts], mate: mates[m.wkts], next: m.wkts + 2, brk: '',
+      at: true, start: [m.team, m.wkts], mate: partner ? partner.n : mates[m.wkts], bowl: '', next: m.wkts + 2, brk: '',
       runs: 0, balls: 0, fours: 0, sixes: 0, longest: 0, out: '', all: 0, over: [], strike: true, due: false,
     });
   }
@@ -160,7 +332,10 @@
   };
 
   T.open = function (base, us, rnd, mates) {
-    const m = Object.assign(base, { us, gone: 0, inns: [], my: [], q: rnd.range(0.85, 1.15), at: false, end: null, brk: '', target: 0 });
+    // Your place in the eleven: you come in once `pos` wickets have gone.
+    const slot = base.pos + 1;
+    const xi = mates.map((n, k) => (k === slot ? base.me || 'You' : n));
+    const m = Object.assign(base, { us, slot, xi, gone: 0, inns: [], my: [], q: rnd.range(0.85, 1.15), at: false, end: null, brk: '', target: 0 });
     begin(m, rnd() < 0.5, rnd);
     T.run(m, rnd, mates);
     return m;
@@ -168,6 +343,7 @@
 
   // Your innings is over: note it down, and play on.
   T.rest = function (m, rnd, mates) {
+    mine(m);
     if (m.balls || m.out) {
       m.my.push({ r: m.runs, b: m.balls, o: m.out, f: m.fours, x: m.sixes, d: m.longest || 0 });
       now(m).you = `${m.runs}${m.out ? '' : '*'}`;

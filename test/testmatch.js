@@ -31,6 +31,7 @@ for (const who in WHO) {
         else if (r < o + f) C.ball(m, 4, '', true);
         else C.ball(m, r < o + f + s ? 1 : 0, '');
         if (!C.ended(m) && m.due) C.others(m, rnd);
+        if (!C.ended(m)) check('the same partner on the card', m.mate === T.now(m).bat[T.now(m).in.find((k) => k !== m.slot)].n, m);
         check('strike', C.ended(m) || m.strike);
         check('overs stay in step', m.all % 6 === m.gone % 6, m);
         check('the clock only goes forward', T.day(m) >= day && m.gone <= T.FULL);
@@ -46,6 +47,21 @@ for (const who in WHO) {
     const i = m.inns;
     check('two innings each at most', i.length >= 2 && i.length <= 4 && i.filter((x) => x.us).length <= 2);
     check('you always bat', m.my.length >= 1 && m.my.length <= 2 && m.my[0].b > 0);
+    // The scorecard adds up to the score, for everyone who batted and bowled.
+    const total = (l, f) => l.reduce((a, x) => a + f(x), 0);
+    T.scorecard(m).forEach((s, j) => {
+      const x = i[j];
+      const say = () => ({ j, s, runs: x.runs, balls: x.balls, wkts: x.wkts });
+      check('batting adds up', total(s.bat, (b) => b.r) === x.runs && total(s.bat, (b) => b.b) === x.balls, say());
+      check('bowling adds up', total(s.bowl, (b) => b.r) === x.runs && total(s.bowl, (b) => b.b) === x.balls, say());
+      check('wickets add up', x.fow.length === x.wkts && s.bat.filter((b) => b.h).length === x.wkts && total(s.bowl, (b) => b.w) === s.bat.filter((b) => b.h && b.h !== 'run out').length, say());
+      check('two in, unless all out', s.bat.length + s.rest.length === 11 && s.bat.filter((b) => !b.h).length === (x.wkts >= 10 ? 1 : 2), say());
+      check('nobody bowls too much', s.bowl.every((b) => b.b <= x.balls / 2 + 6), say());
+      check('boundaries fit', s.bat.every((b) => 4 * b.f + 6 * b.x <= b.r), say());
+      const you = s.bat.find((b) => b.you);
+      if (x.us && you && you.b) check('your line is right', m.my.some((y) => y.r === you.r && y.b === you.b && y.f === you.f && y.o === you.h), say());
+      check('eleven different names', new Set([...s.bat.map((b) => b.n), ...s.rest]).size === 11, say());
+    });
     const [us, them] = [true, false].map((u) => i.filter((x) => x.us === u).reduce((a, x) => a + x.runs, 0));
     if (m.end.won) check('won', us > them && !m.end.drawn, m);
     else if (/Lost/.test(m.end.text)) check('lost', us < them && !m.end.drawn, m);
