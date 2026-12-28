@@ -1,4 +1,4 @@
--- High scores for Off the Middle. Safe to run again.
+-- High scores for Sticky Wicket. Safe to run again.
 --
 -- The browser can only call the three functions at the bottom; it can't touch the
 -- tables. An attempt is opened when an innings starts, so a score has to be

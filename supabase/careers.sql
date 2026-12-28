@@ -1,4 +1,4 @@
--- Careers for Off the Middle. Run after scores.sql. Safe to run again.
+-- Careers for Sticky Wicket. Run after scores.sql. Safe to run again.
 --
 -- The browser sends each finished match in order. The rules for being picked and
 -- dropped are applied here too, so nobody can just claim to be a Test player. They

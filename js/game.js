@@ -15,6 +15,7 @@
     keeper: { side: 0.32, tall: -0.2, wide: { pitch: -0.17, fov: 0.74 } },
     helmet: { side: 0.5, tall: -0.3, wide: { pitch: -0.27, fov: 1.04 } },
   };
+  // The game's old name. Changing these would lose everyone's saved careers.
   const STORE = 'off-the-middle';
   const CAREER = 'off-the-middle-career';
   const dollars = (n) => `$${Math.round(n).toLocaleString('en-AU')}`;

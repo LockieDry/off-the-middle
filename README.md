@@ -1,13 +1,15 @@
-# Off the Middle
+# Sticky Wicket
 
 A cricket batting game where your mouse, or your finger on a phone, is the bat. Open
 `index.html` in a browser (tested in Chrome and iPhone Safari). Nothing to install.
 
-Play it at https://lockiedry.github.io/off-the-middle/
+Play it at https://lockiedry.github.io/off-the-middle/ (it used to be called Off the
+Middle; the address and the saved-game names in `js/game.js` stay the same so nobody
+loses their link or their career)
 
 ## The idea
 
-Off the Middle is about the feeling of batting: watch the ball, get in line, and time
+Sticky Wicket is about the feeling of batting in Test cricket: watch the ball, get in line, and time
 it. Your mouse or finger is the bat, so every shot is your own coordination, never a
 button.
 
