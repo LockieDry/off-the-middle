@@ -42,11 +42,15 @@
     return [0, 1, 2].map((k) => (2 * f3 - 3 * f2 + 1) * p1[k] + (f3 - 2 * f2 + f) * m1[k] + (3 * f2 - 2 * f3) * p2[k] + (f3 - f2) * m2[k]);
   }
 
+  // How far forward (+) or back (-) the batter is drawn: they step as the ball arrives.
+  // bat.foot, which decides where the ball is met, gets there sooner.
+  const stepped = (bat) => (bat.feet ? bat.feet.f - bat.feet.b : bat.foot);
+
   // Where the hips are for the current footwork.
   CK.hipOf = function (bat) {
     const s = bat.stroke;
-    const f = Math.max(0, bat.foot);
-    const b = Math.max(0, -bat.foot);
+    const f = Math.max(0, stepped(bat));
+    const b = Math.max(0, -stepped(bat));
     const sweep = s.cross * s.leg * s.low;
     return [
       bat.bodyX + 0.04 + 0.1 * f * smooth(0.1, 0.5, bat.x - bat.bodyX - 0.3) + 0.12 * b * (1 - s.leg * s.cross),
@@ -92,9 +96,10 @@
     const round = V.norm(V.lerp([0.62, -0.2, -0.76], [0.3, 0, -0.95], s.leg));
     const crossed = f > 0.01 && q < 0.02 ? mix(c, round, f) : V.norm(along([[0, c], [0.45, lag], [1, top]], q));
     // Slide along the line of sight only, so the middle stays under the mouse.
-    const plane = bat.planeZ;
+    // It is drawn going forward or back with the stride, and is there before the ball is.
+    const plane = bat.feet ? CK.planeAt(bat.foot * bat.feet.done) : bat.planeZ;
     const z = plane + (0.62 * smooth(0, 1, q) - 0.12 * f) * depth;
-    const k = (z - eye[2]) / (plane - eye[2]);
+    const k = (z - eye[2]) / (bat.planeZ - eye[2]);
     const S = [eye[0] + (bat.x - eye[0]) * k, eye[1] + (bat.y - eye[1]) * k, z];
     let L = tip(mix(straight, crossed, s.cross), (S[1] - 0.62) / HANDS);
     let W = faceAxis(s, L, 0, s.cross * (1 - smooth(0.35, 0.85, q)));

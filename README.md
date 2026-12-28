@@ -57,7 +57,8 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | --- | --- |
 | Pace, bat width, power, timing and near-miss forgiveness per level | `LEVELS` in `js/batting.js` |
 | How each stroke looks: backlift, downswing, follow-through | `js/strokes.js` |
-| How the batter's body turns and steps for each stroke | `drawBatter` in `js/figures.js` |
+| How the batter's body turns for each stroke | `drawBatter` in `js/figures.js` |
+| When each foot steps and how far (looks only) | `STEP` and `moveFeet` in `js/figures.js` |
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |

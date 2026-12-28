@@ -13,6 +13,7 @@
     cap: [0.09, 0.13, 0.27],
     batCap: [0.07, 0.24, 0.16],
     boot: [0.93, 0.93, 0.92],
+    sole: [0.1, 0.34, 0.22],
     hair: [0.16, 0.11, 0.08],
     dark: [0.13, 0.14, 0.17],
     willow: [0.87, 0.74, 0.53],
@@ -226,14 +227,70 @@
     cut: { hips: [2, 14, 48], chest: [-24, 20, 78] },
   };
 
+  // The batter's steps, timed in seconds before the ball arrives: [foot leaves the
+  // ground, foot lands]. Forward: a stride with the front foot. Back: the back foot goes
+  // back and across, then the front foot joins it. Feet stay put once they have landed.
+  const STEP = { stride: [0.36, 0.06], back: [0.4, 0.2], join: [0.25, 0.05] };
+
+  // For looks only: hitting the ball goes by bat.foot. feet[0] is the front foot.
+  CK.moveFeet = function (bat, dt, auto) {
+    const home = [[bat.bodyX + 0.17, -0.2], [bat.bodyX + 0.04, 0.24]];
+    const m = bat.feet || (bat.feet = { at: home.map((p) => p.slice()), from: home, k: [1, 1], f: 0, b: 0, done: 1, live: false });
+    const s = bat.stroke;
+    const go = (i, k, to) => {
+      if (m.k[i] >= 1) return;
+      m.k[i] = Math.max(m.k[i], k);
+      const e = smooth(0, 1, m.k[i]);
+      m.at[i] = [lerp(m.from[i][0], to[0], e), lerp(m.from[i][1], to[1], e)];
+    };
+    const ttc = bat.follow ? -1 : bat.aim.ttc;
+    if (ttc !== null) {
+      if (!m.live) Object.assign(m, { live: true, from: m.at.map((p) => p.slice()), k: [0, 0] });
+      const g = auto ? bat.idealFoot || 0 : bat.foot;
+      // Even a length that asks for neither gets a proper step.
+      const a = auto ? lerp(0.55, 1, Math.abs(g)) : Math.abs(g);
+      const by = ([up, down]) => (auto ? clamp((up - ttc) / (up - down), 0, 1) : Math.abs(g) * 0.999);
+      if (g >= 0) {
+        go(0, by(STEP.stride), [CK.padX(bat), -0.2 - 0.72 * a]);
+        m.done = auto ? smooth(0, 1, m.k[0]) : 1;
+        m.f = a * m.done;
+        m.b = 0;
+      } else {
+        const cut = s.cross * (1 - s.leg);
+        const pull = s.cross * s.leg;
+        go(1, by(STEP.back), [bat.bodyX + 0.04 + a * (0.24 + 0.14 * cut), 0.24 + 0.4 * a]);
+        go(0, by(STEP.join), [lerp(bat.bodyX + 0.22, bat.bodyX - 0.2, pull) + 0.08 * cut, -0.2 + (0.32 - 0.2 * pull) * a]);
+        m.done = auto ? smooth(0, 1, m.k[1]) : 1;
+        m.b = a * m.done;
+        m.f = 0;
+      }
+    } else {
+      // Between balls: walk back to the guard, one foot at a time.
+      if (m.live) Object.assign(m, { live: false, k: [1, 1] });
+      m.at.forEach((p, i) => {
+        if (m.k[0] >= 1 && m.k[1] >= 1 && Math.hypot(p[0] - home[i][0], p[1] - home[i][1]) > 0.04) {
+          m.from[i] = p.slice();
+          m.k[i] = 0;
+        }
+        go(i, m.k[i] + dt / 0.26, home[i]);
+      });
+      m.done = 1;
+      m.f *= Math.exp(-dt / 0.15);
+      m.b *= Math.exp(-dt / 0.15);
+    }
+    return m;
+  };
+
   CK.drawBatter = function (R, bat, pose, opts = {}) {
     const k = bat.follow;
     const s = k ? k.stroke : bat.stroke;
     const u = k ? pose.u : 0; // progress through the follow-through
     const q = k ? 0 : pose.q; // 1 at the top of the backlift
     const past = k ? 0 : s.past;
-    const fwd = Math.max(0, bat.foot);
-    const back = Math.max(0, -bat.foot);
+    const m = bat.feet || CK.moveFeet(bat, 0, true);
+    const fwd = m.f;
+    const back = m.b;
+    const air = m.k.map((v) => Math.sin(Math.PI * clamp(v, 0, 1)));
     const pull = s.cross * s.leg;
     const cut = s.cross * (1 - s.leg);
     const sweep = pull * s.low * fwd;
@@ -290,19 +347,20 @@
     const eyes = V.norm([0.35 + 0.5 * overBall, 0, -1]);
     const head = V.add(neck, [0.045 * (1 - up), 0.135, -0.035]);
 
-    // Feet. Front foot goes beside the ball, a little to leg, so the bat can swing
-    // past the pad; the back foot drags up on its toe. Cuts and pulls go back and across.
-    const pad = CK.padX(bat);
-    const front = [
-      lerp(pad, bat.bodyX - 0.16, pull * back) + 0.08 * cut * back,
-      0.055,
-      -0.2 - 0.6 * fwd + (0.32 - 0.24 * pull) * back,
-    ];
+    // Feet. Front foot goes beside the ball, a little to leg, so the bat can swing past
+    // the pad. Following through, the back foot comes up on its toe after a drive, and
+    // a pull swivels round with the front foot swinging out to leg.
+    const thru = smooth(0.1, 0.7, u) * s.commit;
+    const hop = Math.sin(Math.PI * thru);
+    const drag = fwd * smooth(0.5, 1, m.k[0]); // the back heel comes up as the stride lands
+    const front = [m.at[0][0] - 0.16 * pull * thru, 0.055 + (back ? 0.12 : 0.21) * air[0] + 0.07 * pull * hop, m.at[0][1] + 0.12 * pull * thru];
     const rear = [
-      bat.bodyX + 0.04 + back * (0.16 + 0.22 * cut),
-      0.055 + 0.07 * fwd * (0.4 + 0.6 * s.commit) + 0.02 * u + 0.03 * sweep,
-      Math.min(0.24 + 0.4 * back, hip[2] + 0.58 + 0.14 * sweep),
+      m.at[1][0] + 0.05 * drag + 0.08 * w.drive * fwd * thru,
+      0.055 + 0.12 * air[1] + 0.1 * drag + 0.02 * u + 0.03 * sweep + 0.09 * w.drive * fwd * hop,
+      Math.min(m.at[1][1] - 0.16 * drag - 0.34 * w.drive * fwd * thru, hip[2] + 0.58 + 0.14 * sweep),
     ];
+    // Bend the knees as far as it takes for both feet to be on the ground.
+    for (const [x, , z] of [front, rear]) hip[1] = Math.min(hip[1], 0.06 + Math.sqrt(Math.max(0.16, 0.81 - (x - hip[0]) ** 2 - (z - hip[2]) ** 2)));
     // Toes: front one points where the ball is going, back one along the crease.
     const aim = lerp(clamp(s.yaw, -0.5, 0.9), -0.5, pull);
     const toes = [
@@ -313,16 +371,23 @@
       const h = V.mad(hip, hipA.r, j ? 0.1 : -0.1);
       const pole = j ? V.add(V.mul(toes[1], 0.7), [0, -1.2 * sweep, -0.5 * fwd]) : V.add(toes[0], [0, 0, -0.4]);
       const n = ik(h, ft, 0.45, 0.455, pole);
-      return { h, knee: n.mid, foot: n.end, toe: toes[j], lift: j ? 0.05 * fwd : 0 };
+      return { h, knee: n.mid, foot: n.end, toe: toes[j], lift: j ? 0.07 * drag : 0, air: j ? 0 : air[0] };
     });
+    // The legs stay easier to see than the body while the ball is on its way.
+    const la = Math.max(alpha, opts.legAlpha || 0);
+    const leg = la < 1 ? { list: 'ghost', alpha: la } : {};
     for (const l of legs) {
       R.limb(l.h, l.knee, 0.09, C.white, { ...opt, taper: 0.8 });
-      R.limb(l.knee, l.foot, 0.066, C.white, { ...opt, taper: 0.75 });
+      R.limb(l.knee, l.foot, 0.066, C.white, { ...leg, taper: 0.75 });
       const f = V.mul(l.toe, 0.048);
-      R.limb(V.add(l.foot, f), V.add(V.lerp(l.foot, l.knee, 1.02), f), 0.082, C.white, { ...opt, taper: 1.1 });
-      R.limb(V.add(l.knee, V.mul(f, 0.7)), V.add(V.lerp(l.knee, l.h, 0.24), V.mul(f, 0.8)), 0.092, C.white, { ...opt, taper: 0.9 });
+      R.limb(V.add(l.foot, f), V.add(V.lerp(l.foot, l.knee, 1.02), f), 0.082, C.white, { ...leg, taper: 1.1 });
+      R.limb(V.add(l.knee, V.mul(f, 0.7)), V.add(V.lerp(l.knee, l.h, 0.24), V.mul(f, 0.8)), 0.092, C.white, { ...leg, taper: 0.9 });
       const heel = V.add(V.mad(l.foot, l.toe, -0.05), [0, l.lift, 0]);
-      R.limb(heel, V.add(V.mad(l.foot, l.toe, 0.15), [0, -Math.max(0, l.foot[1] - 0.05), 0]), 0.047, C.boot, opt);
+      const tip = V.add(V.mad(l.foot, l.toe, 0.15), [0, l.air > 0.02 ? 0.05 * l.air : -Math.max(0, l.foot[1] - 0.05), 0]);
+      R.limb(heel, tip, 0.047, C.boot, leg);
+      // Coloured soles, so the feet show up against the pitch.
+      const under = [0, -0.017, 0];
+      R.limb(V.add(V.mad(heel, l.toe, -0.012), under), V.add(V.mad(tip, l.toe, 0.012), under), 0.045, C.sole, leg);
     }
 
     R.limb(V.mad(hip, UP, -0.02), V.lerp(hip, chest, 0.42), 0.142, C.white, opt);

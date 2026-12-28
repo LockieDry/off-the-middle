@@ -1770,6 +1770,7 @@
       else if (playing) {
         // In the helmet the bat is right in front of you, so its arc is shallower.
         const inHelmet = this.opts.view === 'helmet';
+        CK.moveFeet(bat, dt, this.autoFeet);
         const pose = CK.batPose(bat, this.batCam.pos, inHelmet ? 0.5 : 1);
         const running = this.run && (this.run.active || this.run.done);
         if (!running) {
@@ -1786,7 +1787,7 @@
           const batAlpha = this.batSolid > 0.97 ? 1 : this.batSolid;
           CK.drawBat(R, bat, pose, batAlpha);
           const inside = inHelmet && this.phase !== 'dead' && !(this.phase === 'play' && this.tp > 0.25);
-          CK.drawBatter(R, bat, pose, { alpha: inHelmet ? 0.24 : this.solid > 0.97 ? 1 : this.solid, handsOnly: inside, batAlpha });
+          CK.drawBatter(R, bat, pose, { alpha: inHelmet ? 0.24 : this.solid > 0.97 ? 1 : this.solid, legAlpha: inHelmet ? 0 : 0.8, handsOnly: inside, batAlpha });
           this.arc(pose);
           if (!bat.follow && (this.phase === 'flight' || this.phase === 'runup')) this.sight(0.55 + 0.45 * smooth(0.25, 0.7, bat.stroke.lift));
         }
