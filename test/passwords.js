@@ -18,6 +18,8 @@
     saveDeals: net((id, d) => { rows.find((r) => r.id === id).deals = JSON.parse(JSON.stringify(d)); return true; }),
     saveHand: net((id, left) => { rows.find((r) => r.id === id).left = left; return true; }),
     careers: net(() => []),
+    saveDetails: net((id, list) => { const c = rows.find((r) => r.id === id); for (const d of list) { const i = c.log[d.m - 1]; if (i && i.r === d.r) { i.v = i.v || d.v; i.h = i.h || d.h; i.q = i.q || d.q; if (i.t) i.t.h = i.t.h || d.h2; } } return list.length; }),
+    player: net((n) => ({ careers: rows.filter((r) => r.name.toLowerCase() === n.toLowerCase() && r.log.length).map((r) => JSON.parse(JSON.stringify({ name: r.name, country: r.country, stage: r.stage || 0, left: !!r.left, retired: !!r.retired, log: r.log }))), scores: [] })),
     earnings: net(() => rows.filter((r) => r.log.length).map((r, k) => ({ place: k + 1, name: r.name, country: r.country, stage: 0, matches: r.log.length, earned: r.log.reduce((a, i) => a + CK.Career.STAGES[i.s].fee + (i.e || 0), 0), sponsors: r.log.reduce((a, i) => a + (i.e || 0), 0) }))),
   });
 })();

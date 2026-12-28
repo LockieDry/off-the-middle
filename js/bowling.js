@@ -76,7 +76,36 @@
     return Object.keys(w)[0];
   };
 
-  // Pick a delivery. `state` = { level, over, rnd, book, men, wear }. A worn pitch (up to 1) turns more.
+  // A Test pitch wears out (CK.crumble in js/math.js). By days 4 and 5 spin turns further, and now and then a ball
+  // does something nobody could aim or read: it jags off a crack, rips out of the rough,
+  // goes straight on, or keeps low. Check with WEAR=0.9 in test/sim.js.
+  const WORN = (CK.WORN = { turn: 0.6, rough: 0.24, seam: 0.2, low: 0.07 });
+
+  // What the pitch does to this ball, on top of what the bowler meant.
+  CK.offPitch = function (ball, spin, late, rnd) {
+    const add = (deg) => (ball.turn = (ball.turn || 0) + deg * DEG);
+    if (spin && rnd() < WORN.rough * late) {
+      const way = Math.sign(ball.turn) || 1;
+      if (rnd() < 0.65) {
+        add(way * rnd.range(2.2, 4.4));
+        return 'that ripped';
+      }
+      ball.turn *= 0.15;
+      return 'that went straight on';
+    }
+    if (!spin && rnd() < WORN.seam * late) {
+      const way = rnd() < 0.5 ? -1 : 1;
+      add(way * rnd.range(1.1, 2.4));
+      return way < 0 ? 'that jagged in' : 'that jagged away';
+    }
+    if (rnd() < WORN.low * late) {
+      ball.eb *= rnd.range(0.68, 0.82);
+      return 'that kept low';
+    }
+    return '';
+  };
+
+  // Pick a delivery. `state` = { level, over, rnd, book, men, wear }.
   CK.planDelivery = function (bowler, state) {
     const { level, rnd } = state;
     const age = clamp(1 - (state.over || 0) / 70, 0.4, 1);
@@ -87,6 +116,7 @@
     // Bowlers miss their mark, and the ambitious balls go wrong most.
     const stray = level.stray || 1;
     const err = () => rnd.gauss() * (0.6 + 0.4 * stray);
+    const late = CK.crumble(state.wear);
     const wrong = (chance) => rnd() < Math.min(0.75, chance * stray);
     let label;
     let kind;
@@ -94,7 +124,7 @@
     if (bowler.spin) {
       const googly = rnd() < (bowler.wrong || 0);
       const s = bowler.spin * (googly ? -1 : 1);
-      spec.turn = s * bowler.turn * (1 + 0.3 * (state.wear || 0)) * DEG * level.move * rnd.range(0.55, 1.35);
+      spec.turn = s * bowler.turn * (1 + WORN.turn * late) * DEG * level.move * rnd.range(0.55, 1.35);
       spec.curve = -s * bowler.drift * level.move * rnd.range(0.4, 1.2);
       spec.dip = bowler.dip * rnd.range(0.6, 1.2);
       spec.eb = 0.62;
@@ -160,7 +190,10 @@
     spec.lineX = clamp(spec.lineX, -0.3, 0.85);
     const ball = CK.aimDelivery(spec);
     ball.kph = Math.round(speed * 3.6);
-    ball.label = label;
+    // After aiming, so it really does leave the line it was on. A full toss never lands.
+    const did = late && spec.lenZ < -1.2 ? CK.offPitch(ball, bowler.spin, late, rnd) : '';
+    ball.label = did ? `${label} ${did}` : label;
+    ball.did = did;
     ball.kind = kind;
     ball.lenZ = spec.lenZ;
     return ball;

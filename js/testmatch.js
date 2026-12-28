@@ -15,8 +15,9 @@
   const CHANGE = 12; // balls lost when one side goes in after the other
   const RATE = 3.4; // runs an over
   const WICKET = 0.087; // chance of a wicket in an over
-  // `luck` is how each innings goes: some sides collapse and some pile them on.
-  const WEAR = [1, 1, 1.1, 1.22]; // batting gets harder as the pitch wears
+  // `luck` is how each innings goes: some sides collapse and some pile them on, though
+  // nobody makes 500 batting last.
+  const WEAR = 0.55; // how much likelier a wicket is on the last day, when the pitch has gone
 
   const T = { FULL };
   const now = (m) => m.inns[m.inns.length - 1];
@@ -39,7 +40,7 @@
     const i = now(m);
     const n = m.inns.length - 1;
     let rate = RATE;
-    let wkt = WICKET * WEAR[n] * (i.us ? 1 : 1 / m.q) * i.luck * (i.wkts >= 7 ? 1.5 : i.wkts < 3 ? 0.9 : 1);
+    let wkt = WICKET * (1 + WEAR * CK.crumble(m.gone / FULL)) * (i.us ? 1 : 1 / m.q) * i.luck * (i.wkts >= 7 ? 1.5 : i.wkts < 3 ? 0.9 : 1);
     if (i.target) {
       const want = (i.target - i.runs) / Math.max(1, left(m) / 6);
       if (want > 5.5 || (want > RATE && i.wkts >= 7)) {
@@ -70,7 +71,9 @@
     }
     if (n === 0) return i.runs >= 600 || (i.runs >= 480 && overs < 290);
     if (n === 1) return lead >= 300 || (lead >= 180 && overs < 210);
-    return n === 2 && overs >= 12 && lead > Math.min(480, 190 + 2.3 * overs);
+    // Setting a target: more than they could get in the time, and out of reach of anyone
+    // if there is plenty of it. Check how often this goes wrong with test/testmatch.js.
+    return n === 2 && overs >= 12 && lead > Math.min(540, 215 + 2.6 * overs);
   }
 
   // Some balls of the innings that is on.
@@ -91,7 +94,7 @@
 
   function begin(m, us, rnd) {
     const n = m.inns.length;
-    const i = { us, runs: 0, wkts: 0, balls: 0, dec: false, target: 0, luck: clamp(1 + 0.32 * rnd.gauss(), 0.5, 1.8) };
+    const i = { us, runs: 0, wkts: 0, balls: 0, dec: false, target: 0, luck: clamp(1 + 0.32 * rnd.gauss(), n === 3 ? 0.78 : 0.5, 1.8) };
     if (n) m.gone = Math.min(FULL, Math.ceil(m.gone / 6) * 6 + CHANGE);
     if (n === 3) i.target = T.lead(m, !us) + 1;
     m.inns.push(i);

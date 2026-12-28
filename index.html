@@ -104,6 +104,7 @@
             <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
             <p class="note" id="cMore"></p>
             <p id="cMoney"></p>
+            <button type="button" id="myBio" class="plain">Full bio and match history</button>
         </details>
       </div>
 
@@ -195,6 +196,13 @@
   </div>
 </div>
 
+<div id="player" class="screen">
+  <div class="board">
+    <div class="bar"><button type="button" id="bioBack">Back</button></div>
+    <div id="bio" aria-live="polite"></div>
+  </div>
+</div>
+
 <p id="fatal" hidden></p>
 <script src="js/math.js"></script>
 <script src="js/physics.js"></script>
@@ -213,6 +221,7 @@
 <script src="js/testmatch.js"></script>
 <script src="js/championship.js"></script>
 <script src="js/career.js"></script>
+<script src="js/player.js"></script>
 <script src="js/game.js"></script>
 </body>
 </html>

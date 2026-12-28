@@ -9,6 +9,10 @@
     const t = CK.clamp((x - a) / (b - a), 0, 1);
     return t * t * (3 - 2 * t);
   };
+
+  // How far a Test pitch has gone, 0 to 1. `wear` is how much of the five days has been
+  // played. Very little happens until late on day 3.
+  CK.crumble = (wear) => CK.smooth(0.42, 0.9, wear || 0);
   CK.ease = (dt, tau) => 1 - Math.exp(-dt / tau);
   CK.DEG = Math.PI / 180;
 

@@ -86,6 +86,13 @@
     return t;
   };
 
+  // What match histories show and nothing else needs, for matches the database has.
+  // `told`: how many it has been given these for. Matches played elsewhere have none here.
+  C.details = (c, most = 200) => c.log.slice(c.told || 0, Math.min(c.sent, (c.told || 0) + most)).map((i, k) => {
+    const how = (o) => (o && o !== 'out' ? o : undefined);
+    return { m: (c.told || 0) + k + 1, r: i.r, v: i.v, h: how(i.o), h2: i.t ? how(i.t.o) : undefined, q: i.q };
+  });
+
   // Everything earned so far. Fees go by the level of each match.
   C.money = function (c) {
     const fees = c.log.reduce((a, i) => a + STAGES[i.s].fee, 0);
@@ -227,6 +234,7 @@
   function enter(c, i, result) {
     const m = c.live;
     const deals = CK.Sponsors.active(c);
+    i.q = result;
     c.log.push(i);
     const paid = CK.Sponsors.owed(deals, c);
     i.e = paid.reduce((a, p) => a + p.match + p.bonus, 0);

@@ -372,3 +372,66 @@ revoke all on function public.load_career(uuid), public.open_career(text, text, 
   public.join_career(text, text), public.retire_career(uuid) from public;
 grant execute on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),
   public.join_career(text, text), public.retire_career(uuid) to anon, authenticated;
+
+-- ---- player pages ---------------------------------------------------------------
+-- What a match history wants to show and nothing else depends on: who it was against,
+-- how you got out, how the match went and when. Older matches have none of it until a
+-- browser that still remembers them fills it in.
+alter table public.career_innings add column if not exists against text;
+alter table public.career_innings add column if not exists how text;
+alter table public.career_innings add column if not exists how2 text;
+alter table public.career_innings add column if not exists result text;
+alter table public.career_innings add column if not exists played_at timestamptz;
+alter table public.career_innings alter column played_at set default now();
+
+-- Plain words only, or nothing.
+create or replace function public.plain_words(p_text text, p_most int) returns text
+language sql immutable set search_path = '' as $$
+  select case when char_length(p_text) between 1 and p_most and p_text ~ '^[A-Za-z0-9 .,&''()-]+$' then p_text end
+$$;
+revoke all on function public.plain_words(text, int) from public, anon, authenticated;
+
+-- p_details: [{ m: match, r: runs, v: against, h: how out, h2: how out second time, q: result }].
+-- Only ever fills in blanks, and the runs have to match. Returns how many matches changed.
+create or replace function public.save_details(p_career uuid, p_details jsonb) returns int
+language plpgsql security definer set search_path = '' as $$
+declare
+  n int;
+begin
+  if p_details is null or jsonb_typeof(p_details) <> 'array' or length(p_details::text) > 100000 then
+    raise exception 'Those details can''t be saved';
+  end if;
+  update public.career_innings i set
+    against = coalesce(i.against, public.plain_words(d.v, 30)),
+    how = coalesce(i.how, case when i.is_out then public.plain_words(d.h, 60) end),
+    how2 = coalesce(i.how2, case when i.is_out2 then public.plain_words(d.h2, 60) end),
+    result = coalesce(i.result, public.plain_words(d.q, 90))
+  from jsonb_to_recordset(p_details) d(m int, r int, v text, h text, h2 text, q text)
+  where i.career = p_career and i.match = d.m and i.runs = d.r;
+  get diagnostics n = row_count;
+  return n;
+end $$;
+revoke all on function public.save_details(uuid, jsonb) from public;
+grant execute on function public.save_details(uuid, jsonb) to anon, authenticated;
+
+-- Everything on a player's page, by name. Never the career id: that is the key to it.
+create or replace function public.player_page(p_name text) returns json
+language sql stable security definer set search_path = '' as $$
+  with who as (select lower(left(public.career_name(p_name), 16)) as name),
+  mine as (
+    select c.*, (select sum(i.runs + coalesce(i.runs2, 0)) from public.career_innings i where i.career = c.id) as total
+    from public.careers c, who where lower(c.name) = who.name and c.matches > 0
+    order by c.stage desc, total desc, c.created_at limit 5
+  )
+  select json_build_object(
+    'careers', coalesce((select json_agg(json_build_object('name', c.name, 'country', c.country, 'stage', c.stage, 'left', c.left_handed, 'retired', c.retired, 'log', (
+      select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', i.is_out, 'f', i.fours, 'x', i.sixes, 'w', i.won, 'y', i.drawn,
+        'd', i.longest, 'e', i.sponsors, 'v', i.against, 'h', i.how, 'q', i.result, 'at', i.played_at,
+        't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', i.is_out2, 'f', i.fours2, 'x', i.sixes2, 'h', i.how2) end) order by i.match)
+      from public.career_innings i where i.career = c.id)) order by c.stage desc, c.total desc, c.created_at) from mine c), '[]'::json),
+    'scores', coalesce((select json_agg(b) from (
+      select distinct on (s.level) s.level, s.runs, s.balls, s.fours, s.sixes, count(*) over (partition by s.level) as innings
+      from public.scores s, who where lower(s.name) = who.name order by s.level, s.runs desc, s.balls) b), '[]'::json))
+$$;
+revoke all on function public.player_page(text) from public;
+grant execute on function public.player_page(text) to anon, authenticated;

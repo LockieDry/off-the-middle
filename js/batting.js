@@ -33,6 +33,12 @@
     test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6 },
   };
 
+  // On a worn pitch (`late` from CK.crumble) the ball stops and bounces unevenly, so a shot
+  // that isn't quite right goes further wrong. Check with WEAR=0.9 in test/sim.js.
+  CK.uneven = (l, late) => (!late ? l : {
+    ...l, width: l.width * (1 - 0.14 * late), front: l.front * (1 - 0.26 * late), back: l.back * (1 - 0.26 * late), reach: l.reach * (1 - 0.4 * late),
+  });
+
   // A finger is less exact than a mouse, so on a phone the bat forgives a bit more.
   // Check with FINGER=1 in test/sim.js: a finger should do about as well as a mouse.
   const touched = {};

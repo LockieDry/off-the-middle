@@ -64,11 +64,12 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
 | Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
 | Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |
-| Test matches: time, scoring, declarations | `js/testmatch.js` (check with `node test/testmatch.js`) |
+| Test matches: time, scoring, declarations | `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
 | World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
 | Bat raise for 50, helmet off for 100, and how long they last | `SALUTE` and `drawSalute` in `js/figures.js` |
 | Match fees and sponsor payments | `fee` in `js/career.js` and `PAY` in `js/sponsors.js`, and the same numbers in `supabase/careers.sql` |
+| How a Test pitch wears: turn, seam and low bounce on days 4 and 5 | `WORN` in `js/bowling.js`, `CK.uneven` in `js/batting.js`, `WEAR` in `js/testmatch.js` (check with `WEAR=0.9 node test/sim.js test`) |
 | Bowlers and what they bowl | `js/bowling.js` |
 | How bowlers work the batter out, and how often they miss | `mix()` in `js/bowling.js`, `wit` and `stray` in `LEVELS` |
 | How the captain moves the field to suit your batting | `captain()` in `js/fielding.js` |
@@ -76,6 +77,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Camera positions | `VIEWS` in `js/game.js`, and `PHONE` for small touch screens |
 | Finger control, and the help it gets | `slide()` in `js/input.js`, `forTouch` in `js/batting.js` |
 | What shows on a phone | the end of `css/style.css` |
+| A player's full bio: stats and match history | `js/player.js`, and `player_page` in `supabase/careers.sql` |
 | What the menu shows first, and what is folded away | the `fold` rows in `index.html`, `showForm` in `js/game.js` |
 
 `node test/sim.js` bats thousands of balls with simulated players to check the

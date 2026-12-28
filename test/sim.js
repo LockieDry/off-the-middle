@@ -4,6 +4,8 @@
 //   node test/sim.js physics         just the ball and bat tables
 //   WEAK=yorker node test/sim.js test swing   someone who can't play one kind of ball
 //   AGE=40 node test/sim.js test     an ageing batter
+//   WEAR=0.9 node test/sim.js test   a worn Test pitch (0.1 is day 1, 0.9 day 5)
+//   BALLS=8000 node test/sim.js test swing   a bigger sample
 //   LEFT=1 node test/sim.js test     a left-hander
 //   node test/sim.js test swing      one level and one intent (swing|loft|block|ramp)
 const load = (f) => require('../js/' + f);
@@ -31,12 +33,17 @@ if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
 // 2. A player: reads the ball with some error, then swings a straight-line flick
 // through where they think it will be, at the time they think it will arrive.
 function playBall(level, bowler, skill, rnd, intent, book, count) {
-  const ball = CK.planDelivery(bowler, { level, rnd, over: 10, book });
+  // What the ball would have done on a good pitch, which is all anyone can read in advance.
+  const real = CK.offPitch;
+  let meant = null;
+  CK.offPitch = (b, ...a) => { meant = { turn: b.turn, eb: b.eb }; return real(b, ...a); };
+  const ball = CK.planDelivery(bowler, { level, rnd, over: 10, book, wear: +process.env.WEAR || 0 });
   count[ball.kind] = (count[ball.kind] || 0) + 1;
   if (ball.kind === process.env.WEAK) skill = { ...skill, line: skill.line * 3, time: skill.time * 2 };
-  const bat = new CK.Bat(level);
+  const bat = new CK.Bat(CK.uneven(level, CK.crumble(+process.env.WEAR || 0)));
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
+  CK.offPitch = real;
   const field = CK.setField(bowler, level, false);
   const ideal = CK.idealFoot(ball.lenZ);
   bat.footTarget = skill.feet ? ideal : 0;
@@ -45,8 +52,15 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   bat.watch(ball, 0);
   const at = CK.deliveryAt(ball, bat.planeZ);
   if (!at) return { kind: ball.kind, r: 'left' };
-  const tx = at.p[0] + rnd.gauss() * skill.line;
-  const ty = Math.max(0.08, at.p[1] + rnd.gauss() * skill.line * 1.2);
+  // There is only time to change the shot part of the way, more against spin.
+  // On a worn pitch they still expect a spinner's day-one turn.
+  const fair = { ...ball, ...(ball.did && meant) };
+  if (process.env.WEAR && bowler.spin) fair.turn /= 1 + CK.WORN.turn * CK.crumble(+process.env.WEAR);
+  const read = process.env.WEAR ? CK.deliveryAt(fair, bat.planeZ) || at : at;
+  const adjust = bowler.spin ? 0.7 : 0.4;
+  const seen = (k) => read.p[k] + (at.p[k] - read.p[k]) * adjust;
+  const tx = seen(0) + rnd.gauss() * skill.line;
+  const ty = Math.max(0.08, seen(1) + rnd.gauss() * skill.line * 1.2);
   const tt = at.t + (rnd.gauss() * skill.time + (skill.lag || 0)) / 1000;
   let ang, spd;
   if (intent === 'block') { spd = 0.3; ang = 0; }
@@ -120,7 +134,7 @@ if (levels.length) for (const intent of intents) {
   for (const lv of levels)
     for (const sk of Object.keys(skills)) {
       const rnd = CK.rng(7);
-      const N = 2000;
+      const N = +process.env.BALLS || 2000;
       const edges = {};
       const count = {};
       const book = process.env.DULL ? null : [];

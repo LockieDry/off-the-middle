@@ -13,7 +13,7 @@ const mean = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
 for (const who in WHO) {
   const [o, f, s] = WHO[who];
   const n = 1500;
-  const end = { won: 0, lost: 0, drawn: 0, tied: 0, innings: 0, follow: 0, dec: 0, short: 0 };
+  const end = { won: 0, lost: 0, drawn: 0, tied: 0, innings: 0, follow: 0, dec: 0, set: 0, caught: 0, short: 0 };
   const all = [[], [], [], []];
   const overs = [], faced = [], longest = [], twice = [];
   for (let k = 0; k < n; k++) {
@@ -57,11 +57,13 @@ for (const who in WHO) {
     end.innings += /an innings/.test(m.end.text);
     end.follow += !!m.follow;
     end.dec += i.some((x) => x.dec);
+    // Setting a target and then losing: hardly ever, or captains are declaring too early.
+    if (i[2] && i[2].dec) { end.set++; end.caught += !m.end.drawn && (us > them) !== i[2].us; }
     i.forEach((x, j) => x.wkts >= 10 && all[j].push(x.runs));
     overs.push(m.gone / 6);
     faced.push(mine);
     twice.push(m.my.length === 2 ? 1 : 0);
   }
   faced.sort((a, b) => a - b);
-  console.log(`${who.padEnd(9)} won ${pct(end.won, n)}, lost ${pct(end.lost, n)}, drew ${pct(end.drawn, n)}, tied ${end.tied} of ${n}; by an innings ${pct(end.innings, n)}, follow-on ${pct(end.follow, n)}, declared ${pct(end.dec, n)}; all out for ${all.map(mean).join('/')}; ${mean(overs)} overs; you bat twice ${pct(twice.reduce((a, b) => a + b, 0), n)}, face ${mean(faced)} balls a match (1 in 20 more than ${faced[Math.floor(n * 0.95)]}), longest ${longest.reduce((a, b) => Math.max(a, b))}`);
+  console.log(`${who.padEnd(9)} won ${pct(end.won, n)}, lost ${pct(end.lost, n)}, drew ${pct(end.drawn, n)}, tied ${end.tied} of ${n}; by an innings ${pct(end.innings, n)}, follow-on ${pct(end.follow, n)}, declared ${pct(end.dec, n)} (set a target ${end.set} times and lost ${end.caught}); all out for ${all.map(mean).join('/')}; ${mean(overs)} overs; you bat twice ${pct(twice.reduce((a, b) => a + b, 0), n)}, face ${mean(faced)} balls a match (1 in 20 more than ${faced[Math.floor(n * 0.95)]}), longest ${longest.reduce((a, b) => Math.max(a, b))}`);
 }

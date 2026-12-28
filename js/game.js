@@ -196,6 +196,9 @@
         this.saveScore();
       });
       $('back').addEventListener('click', () => this.toMenu());
+      $('bioBack').addEventListener('click', () => history.back());
+      $('myBio').addEventListener('click', () => this.openPlayer(this.career.name));
+      window.addEventListener('popstate', () => this.closePlayer());
       document.querySelectorAll('[data-board]').forEach((el) => el.addEventListener('click', () => {
         this.board = el.dataset.board;
         const small = !!el.closest('#menuBoard');
@@ -394,6 +397,7 @@
     }
 
     async syncCareer() {
+      const C = CK.Career;
       const c = this.career;
       const keep = () => c === this.career && this.saveCareer();
       // Never change a career in the middle of an innings.
@@ -422,6 +426,13 @@
           const left = !!c.left;
           await CK.Scores.saveHand(c.id, left);
           if (left === !!c.left) c.handDue = false;
+          keep();
+        }
+        while ((c.told || 0) < c.sent) {
+          const news = C.details(c);
+          const some = news.filter((d) => d.v);
+          if (some.length) await CK.Scores.saveDetails(c.id, some);
+          c.told = (c.told || 0) + news.length;
           keep();
         }
       } catch (e) { /* try again after the next match */ }
@@ -766,8 +777,6 @@
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
-          li.classList.toggle('career', career || rich);
-          li.classList.toggle('six', sixes);
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
             : rich ? played(r)
@@ -782,6 +791,13 @@
             el.textContent = text;
             li.append(el);
           }
+          const bio = document.createElement('button');
+          bio.type = 'button';
+          bio.className = 'bio';
+          bio.textContent = 'Full bio';
+          bio.setAttribute('aria-label', `Full bio of ${r.name}`);
+          li.append(bio);
+          li.addEventListener('click', () => this.openPlayer(r.name)); // anywhere on the row
           if (career && r.levels) li.append(this.levelTable(r.levels));
           return li;
         }));
@@ -790,6 +806,48 @@
         note.textContent = "Can't reach the leaderboard right now.";
         if (small) this.boardFor = null; // try again next time
       }
+    }
+
+    // ---- a player's page --------------------------------------------------------
+    async openPlayer(name) {
+      if (this.phase !== 'menu' && this.phase !== 'summary') return;
+      const from = $(this.phase);
+      this.reading = { name, from: this.phase, top: from.scrollTop };
+      const mine = this.reading;
+      const box = $('bio');
+      const say = (text) => {
+        const h = document.createElement('h1');
+        h.textContent = name;
+        const p = document.createElement('p');
+        p.className = 'note';
+        p.textContent = text;
+        box.replaceChildren(h, p);
+      };
+      say('Loading…');
+      this.screen('player');
+      $('player').scrollTop = 0;
+      $('bioBack').focus({ preventScroll: true });
+      // So the phone's own back button closes it.
+      history.pushState({ player: true }, '');
+      const c = this.career;
+      try {
+        const data = await CK.Scores.player(name);
+        if (this.reading === mine) CK.Player.show(box, name, data);
+      } catch (e) {
+        if (this.reading !== mine) return;
+        // Your own career is on this device, so it can always be shown.
+        if (c && c.log.length && c.name.toLowerCase() === name.toLowerCase()) CK.Player.show(box, name, { careers: [c], scores: [] });
+        else say("Can't reach the leaderboard right now. Check your connection and try again.");
+      }
+    }
+
+    closePlayer() {
+      const r = this.reading;
+      if (!r) return;
+      this.reading = null;
+      if (this.phase !== r.from) return;
+      this.screen(r.from);
+      $(r.from).scrollTop = r.top;
     }
 
     // After a match, offer the new version if one has been published.
@@ -871,7 +929,7 @@
     }
 
     screen(name) {
-      for (const s of ['menu', 'pauseBox', 'summary']) $(s).classList.toggle('on', s === name);
+      for (const s of ['menu', 'pauseBox', 'summary', 'player']) $(s).classList.toggle('on', s === name);
       this.hud.show(!name || name === 'pauseBox');
       document.body.classList.toggle('playing', !name);
     }
@@ -972,7 +1030,8 @@
         this.refresh();
         const T = CK.TestMatch;
         const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : `You come in at ${m.team} for ${m.wkts}`)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
-        return this.hud.call(`Against ${m.against}`, say, '', 3200);
+        const pitch = m.inns && T.day(m) > 3 ? `. The pitch is ${T.day(m) > 4 ? 'crumbling' : 'wearing'}: watch for turn and seam.` : '';
+        return this.hud.call(`Against ${m.against}`, say + pitch, '', pitch ? 4200 : 3200);
       }
       const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
       this.hud.call(this.opts.mode === 'nets' ? 'Nets' : 'Take guard', small, '', 2400);
@@ -1009,7 +1068,9 @@
       if (n.spell[e] >= long || (n.spell[e] >= 2 && this.rnd() < 0.12)) {
         const overs = this.age();
         const free = CK.BOWLERS.map((_, i) => i).filter((i) => !n.pair.includes(i) && (overs > 8 || !CK.BOWLERS[i].spin));
-        if (free.length) n.pair[e] = this.rnd.pick(free);
+        // On a pitch that has started to go, captains turn to spin.
+        const turners = free.filter((i) => CK.BOWLERS[i].spin);
+        if (free.length) n.pair[e] = this.rnd.pick(turners.length && this.rnd() < 0.6 * CK.crumble(this.worn()) ? turners : free);
         n.spell[e] = 0;
       }
       n.end = 1 - e;
@@ -1103,6 +1164,7 @@
       // It only seems quicker when you're older: the speed gun says what it always did.
       this.ball.kph = Math.round(this.ball.kph / (this.level.haste || 1));
       this.ball.start = this.gt;
+      this.bat.level = CK.uneven(this.level, CK.crumble(this.worn()));
       this.bat.done = false;
       this.bat.best = null;
       this.bat.watch(this.ball, this.gt);
@@ -1591,6 +1653,7 @@
     }
 
     key(code) {
+      if (this.reading) return code === 'Escape' && history.back();
       if (code === 'Escape' || code === 'KeyP') {
         if (this.live()) this.pause();
         else if (this.paused && code === 'KeyP') this.resume();
