@@ -68,6 +68,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
 | Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |
 | LBW reviews: how often the umpire is wrong, what your partner sees, ball tracking | `js/review.js` (check with `node test/review.js`), `reviews` in `js/game.js` for how many you get |
+| Getting the picture back after a phone drops the graphics | `build()` in `js/renderer.js`, `waitForPicture()` in `js/game.js` |
 | Full scorecards | `mark()` in `js/testmatch.js` for the figures, `js/scorecard.js` for the page |
 | Test matches: time, scoring, declarations | `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
 | Pitches, Test grounds, cloud and rain | `js/conditions.js` (check with `PITCH=green CLOUD=1 node test/sim.js test`) |

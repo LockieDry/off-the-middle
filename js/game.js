@@ -80,7 +80,23 @@
       $('askYes').addEventListener('click', () => this.decide(true));
       $('askNo').addEventListener('click', () => this.decide(false));
       this.input.onClick = () => this.live() && !this.replay && !this.input.locked && this.input.lock();
-      document.addEventListener('visibilitychange', () => document.hidden && this.live() && this.pause());
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return this.live() && this.pause();
+        // Some browsers don't say that the graphics went while the page was hidden.
+        if (this.R.gl.isContextLost()) this.R.gone();
+        if (this.R.lost) this.waitForPicture();
+      });
+      this.R.onLost = () => {
+        document.body.classList.add('lost');
+        if (this.live()) this.pause(true);
+        this.waitForPicture();
+      };
+      this.R.onBack = () => {
+        document.body.classList.remove('lost');
+        clearTimeout(this.lostT);
+        $('lost').hidden = true;
+      };
+      $('reload').addEventListener('click', () => location.reload());
       requestAnimationFrame((t) => this.frame(t));
     }
 
@@ -955,10 +971,25 @@
       this.sync();
     }
 
-    pause() {
+    // The graphics are gone. They are usually back in a moment; if not, offer a reload.
+    waitForPicture() {
+      if (document.hidden) return;
+      $('lost').hidden = false;
+      $('reload').hidden = true;
+      $('lostSays').textContent = 'Getting the picture back';
+      clearTimeout(this.lostT);
+      this.lostT = setTimeout(() => {
+        const batting = this.phase !== 'menu' && this.phase !== 'summary';
+        $('lostSays').textContent = `The picture hasn't come back. ${!batting ? 'Reloading should fix it.' : this.inCareer ? "Reload, and you'll carry on from your last ball." : this.opts.mode === 'score' ? ($('declare').hidden ? "Reloading should fix it, but you'll lose this innings." : 'Declare first to save your score, then reload.') : 'Reloading should fix it.'}`;
+        $('reload').hidden = false;
+      }, 4000);
+    }
+
+    // `now`: even with a ball on its way, because it can't be seen.
+    pause(now) {
       if (this.paused) return;
       // On the leaderboard you can't stop the ball once it has been bowled.
-      if (this.opts.mode !== 'nets' && (this.phase === 'flight' || this.phase === 'play')) {
+      if (!now && this.opts.mode !== 'nets' && (this.phase === 'flight' || this.phase === 'play')) {
         this.pauseNext = true;
         return this.hud.hint('Pausing after this ball');
       }
@@ -1893,7 +1924,7 @@
         this.aspect = aspect;
         this.setView();
       }
-      if (this.live()) {
+      if (this.live() && !this.R.lost) {
         const n = Math.max(1, Math.round(dt * 1000));
         if (!this.replay) for (let i = 1; i <= n; i++) this.step(dt / n, now + this.lead - dt * 1000 * (1 - i / n));
         if (this.phase === 'play') this.play(dt);

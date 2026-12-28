@@ -366,6 +366,41 @@
       this.canvas = canvas;
       const gl = (this.gl = canvas.getContext('webgl2', { antialias: true, stencil: true, alpha: false, powerPreference: 'high-performance' }));
       if (!gl) throw new Error('WebGL2 is not available in this browser');
+      this.wear = 0.3;
+      this.cloud = this.grass = this.dust = 0; // the weather and the kind of pitch
+      this.cheer = 0;
+      this.quality = 1; // lowered by the game on machines that can't keep up
+      this.clock = 0; // clouds and crowd: runs only while the scenery is being drawn
+      this.sheetArt = null; // the picture for the back of the bat
+      this.build();
+      // Phones can take the graphics memory back while you are in another app. Everything
+      // in it is then gone, and has to be made again once the browser hands it back.
+      this.lost = false;
+      this.onLost = this.onBack = () => {};
+      canvas.addEventListener('webglcontextlost', (e) => {
+        e.preventDefault(); // or it never comes back
+        this.gone();
+      });
+      canvas.addEventListener('webglcontextrestored', () => {
+        try {
+          this.build();
+        } catch (e) {
+          return console.error(e); // still lost: the game offers to reload
+        }
+        this.lost = false;
+        this.onBack();
+      });
+    }
+
+    gone() {
+      if (this.lost) return;
+      this.lost = true;
+      this.onLost();
+    }
+
+    // Everything that lives in graphics memory.
+    build() {
+      const gl = this.gl;
       this.prog = {
         mesh: this.program(MESH_VS, MESH_FS),
         ground: this.program(QUAD_VS, GROUND_FS),
@@ -400,15 +435,13 @@
       gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
       gl.bindVertexArray(null);
       this.ribData = [];
-      this.wear = 0.3;
-      this.cloud = this.grass = this.dust = 0; // the weather and the kind of pitch
-      this.cheer = 0;
-      this.quality = 1; // lowered by the game on machines that can't keep up
       this.shot = null; // the view the snapshot was taken from
       this.seen = null; // the view last drawn in full
-      this.clock = 0; // clouds and crowd: runs only while the scenery is being drawn
+      this.pic = null; // the snapshot
+      this.lit = undefined;
       this.noiseTile();
       CK.drawSurrounds(this);
+      this.stickers(this.sheetArt);
     }
 
     noiseTile() {
@@ -426,6 +459,8 @@
     // Put a picture on the back of the bat, or take it off with null.
     stickers(canvas) {
       const gl = this.gl;
+      this.sheetArt = canvas;
+      if (this.lost && gl.isContextLost()) return; // build() will do it
       if (this.art) gl.deleteTexture(this.art);
       this.art = null;
       if (!canvas) return;
@@ -685,6 +720,7 @@
 
     render(cam, time) {
       const gl = this.gl;
+      if (this.lost) return this.empty();
       const aspect = this.resize();
       const proj = M4.persp(cam.fov, aspect, 0.08, 420);
       proj[0] *= cam.flip;
@@ -767,7 +803,11 @@
         gl.depthMask(true);
       }
       gl.bindVertexArray(null);
+      this.empty();
+    }
 
+    // Ready for the next frame.
+    empty() {
       this.ribData.length = 0;
       for (const l in this.lists) if (l !== 'scene') for (const g in this.lists[l]) this.lists[l][g].n = 0;
     }
