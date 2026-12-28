@@ -1,6 +1,6 @@
 // Browser helper: load after test/drive.js. Plays with real touch events, 60 a second
-// and 12 ms old, the way a phone sends them. thumb(angle) slides to the ball's line,
-// waits, then flicks. Angles as for shot().
+// and 12 ms old, the way a phone sends them. thumb(angle) touches in line with
+// the ball, waits, then flicks through it. Angles as for shot().
 (() => {
   const g = CK.game;
   const view = document.getElementById('view');
@@ -28,20 +28,17 @@
       const s = g.batCam.toScreen([x, y, z], g.aspect);
       return [((s[0] + 1) / 2) * g.input.w, ((1 - s[1]) / 2) * g.input.h];
     };
-    // Put the finger down low on the screen, nowhere near the ball.
-    at = [g.input.w * 0.6, g.input.h * 0.86];
-    const from = [g.input.x, g.input.y];
-    const start = at.slice();
+    // The finger goes down in line with the ball.
+    const w0 = px(b.p[0] + ox, Math.max(0.05, b.p[1] + oy));
+    at = [w0[0], w0[1] + 40]; // the bat is 40 pixels above the finger
     send('pointerdown', g.last);
     const T0 = g.last;
     for (let k = 0; g.phase === 'flight' && k < 200; k++) {
       const t = g.last + 4; // when the finger was here
       const s = (t - T0 - (o.late || 0)) / 1000 - b.t;
-      const e = CK.smooth(0, 0.18, (t - T0) / 1000);
       const d = (drive ? -0.1 : -0.3) * CK.smooth(-0.4, -0.25, s) + 0.9 * Math.pow(CK.clamp((s + 0.13) / 0.2, 0, 1), 1.7);
       const w = px(b.p[0] + ox + Math.cos(a) * d, Math.max(0.05, b.p[1] + oy + Math.sin(a) * d));
-      // The finger moves by the difference, not to the place.
-      at = [0, 1].map((i) => start[i] + ((w[i] - from[i]) * e) / (1.2 * g.input.swipe));
+      at = [w[0], w[1] + 40];
       send('pointermove', t);
       step(16);
     }

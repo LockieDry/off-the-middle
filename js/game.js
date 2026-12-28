@@ -37,7 +37,7 @@
       this.cam = new CK.Camera();
       this.batCam = new CK.Camera(); // fixed, so the bat never moves unless the mouse does
       this.rnd = CK.rng((Math.random() * 4294967296) >>> 0);
-      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1, swipe: 1 };
+      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1 };
       try {
         const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
         // Backyard is newer than some saved settings: start there once.
@@ -122,8 +122,7 @@
           el.setAttribute('aria-pressed', on);
         });
         document.body.classList.toggle('touch', this.input.touch);
-        $('sens').value = this.input.touch ? this.opts.swipe : this.opts.sens;
-        $('sensName').textContent = this.input.touch ? 'Swipe speed' : 'Mouse speed';
+        $('sens').value = this.opts.sens;
         this.setView();
         $('bowlerRow').hidden = this.opts.mode !== 'nets';
         $('levelNote').textContent = {
@@ -156,7 +155,7 @@
         })
       );
       $('sens').addEventListener('input', (e) => {
-        this.opts[this.input.touch ? 'swipe' : 'sens'] = +e.target.value;
+        this.opts.sens = +e.target.value;
         this.applyOpts();
         save();
       });
@@ -791,7 +790,6 @@
 
     applyOpts() {
       this.input.sens = +this.opts.sens;
-      this.input.swipe = +this.opts.swipe || 1;
       this.setView();
     }
 
@@ -1076,6 +1074,11 @@
       const [nx, ny] = this.input.at(real);
       bat.eye = this.batCam.pos;
       const [wx, wy] = this.batCam.toPlane(nx, ny, this.aspect, bat.planeZ);
+      if (this.input.placed) {
+        this.input.placed = false;
+        this.swoosh = [];
+        bat.place(wx, wy);
+      }
       bat.step(dt, wx, wy, this.gt);
 
       if (this.phase === 'wait' || this.phase === 'runup') {

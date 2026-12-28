@@ -121,6 +121,13 @@
       return [clamp(x, bx - 0.75, bx + 1.5), clamp(y, 0.05, 2.1)];
     }
 
+    // Put the bat somewhere without that counting as a swing: a finger has just come down.
+    place(x, y) {
+      [this.x, this.y] = this.reach(x, y);
+      this.vx = this.vy = this.mx = this.my = this.dirX = this.dirY = this.energy = this.travel = 0;
+      this.low = this.high = this.y;
+    }
+
     step(dt, tx, ty, t) {
       [tx, ty] = this.reach(tx, ty);
       const rvx = (tx - this.x) / dt;

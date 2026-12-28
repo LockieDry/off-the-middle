@@ -3,12 +3,13 @@
 // allows it. Every sample keeps its own timestamp so timing isn't limited to
 // the frame rate.
 //
-// On a phone the screen works like a trackpad: slide a finger anywhere and the bat
-// moves with it, so your thumb never covers the ball. Lift it and the bat goes back
-// to its guard before the next one.
+// On a phone the bat goes where your finger is, a little above it so the ball can still
+// be seen. Lift it and the bat goes back to its guard before the next one.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const { clamp } = CK;
+
+  const ABOVE = 40; // pixels from the finger up to the bat
 
   class Input {
     constructor(canvas) {
@@ -26,7 +27,7 @@
 
       // Phones and tablets, until a mouse turns up.
       this.touch = !!(window.matchMedia && matchMedia('(pointer: coarse)').matches);
-      this.swipe = 1; // how far the bat goes for a given slide
+      this.placed = false; // it has just been put somewhere, which isn't a swing
       this.rest = null; // where the bat waits, in pixels
       this.finger = null;
       this.onTap = () => {};
@@ -69,6 +70,9 @@
         // A second finger down while the first is on the bat counts as a tap.
         if (this.finger) return this.onTap();
         this.finger = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp, far: 0 };
+        this.put(e.timeStamp, e.clientX, e.clientY - ABOVE);
+        this.samples = this.samples.slice(-1);
+        this.placed = true;
       });
       window.addEventListener('keydown', (e) => {
         if (e.target.matches && e.target.matches('input, select, button') && e.code !== 'Escape') return;
@@ -90,7 +94,7 @@
         f.x = m.clientX;
         f.y = m.clientY;
         f.far += Math.hypot(dx, dy);
-        this.put(m.timeStamp, this.x + dx * 1.2 * this.swipe, this.y + dy * 1.2 * this.swipe);
+        this.put(m.timeStamp, m.clientX, m.clientY - ABOVE);
       }
     }
 
