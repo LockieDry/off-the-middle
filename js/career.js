@@ -62,17 +62,21 @@
   const both = (log) => log.flatMap((i) => (i.t ? [i, i.t] : [i]));
   C.form = (c) => both(c.log.slice(Math.max(c.since, c.log.length - LAST))).slice(-LAST).map((i) => i.r);
 
-  // Your place in the order: everyone starts at No. 5. Runs in your last four innings, since
-  // you last moved or changed level, take you up a place, as far as opening (2), or down to
-  // No. 6. Like everything else it is worked out from the log.
+  // Your place in the order: you start at No. 5 in every new side, going up a level or down.
+  // Runs in your last four innings, since you last moved, take you up a place, as far as
+  // opening (2), or down to No. 6. Like everything else it is worked out from the log.
+  const START = 5;
   const TOP = 2;
   const LOW = 6;
   const FEW = 4;
-  C.order = function (log) {
-    let spot = 5;
+  C.order = function ({ log, stage }) {
+    let spot = START;
     let seen = [];
     log.forEach((m, k) => {
-      if (k && log[k - 1].s !== m.s) seen = [];
+      if (k && log[k - 1].s !== m.s) {
+        seen = [];
+        spot = START;
+      }
       seen = [...seen, ...both([m]).map((i) => i.r)].slice(-FEW);
       if (seen.length < FEW) return;
       const mean = seen.reduce((a, b) => a + b, 0) / FEW;
@@ -80,12 +84,13 @@
       if (to !== spot) seen = [];
       spot = to;
     });
-    return spot;
+    // Just moved, and yet to play for them.
+    return log.length && log[log.length - 1].s !== stage ? START : spot;
   };
   C.spotName = (spot) => (spot <= TOP ? 'opening' : `No. ${spot}`);
   // What it takes to go up a place, in words.
   C.orderNote = function (c) {
-    const spot = C.order(c.log);
+    const spot = C.order(c);
     if (spot <= TOP) return 'You open the batting.';
     return `You bat at No. ${spot}. ${FEW * STAGES[c.stage].up} runs in four innings ${spot - 1 <= TOP ? 'and you open' : `moves you up to No. ${spot - 1}`}.`;
   };
@@ -137,7 +142,7 @@
     // Tests follow the championship's fixtures, if your country is in it.
     const tie = c.stage === 3 ? CK.Championship.view(c).next : null;
     const against = tie ? tie.against : rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
-    const wkts = C.order(c.log) - TOP; // openers go in at the start
+    const wkts = C.order(c) - TOP; // openers go in at the start
     const W = CK.Conditions;
     if (c.stage === 3) {
       const at = W.venue(c, tie || { against, home: rnd() < 0.5 });
@@ -274,12 +279,12 @@
     const m = c.live;
     const deals = CK.Sponsors.active(c);
     i.q = result;
-    const was = C.order(c.log);
+    const was = C.order(c);
     c.log.push(i);
     const paid = CK.Sponsors.owed(deals, c);
     i.e = paid.reduce((a, p) => a + p.match + p.bonus, 0);
     c.live = null;
-    return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c), was, spot: C.order(c.log) };
+    return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c), was, spot: C.order(c) };
   }
 
   // 1 = picked for the next level, -1 = dropped, 0 = as you were. Dropped from the local

@@ -709,8 +709,9 @@
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : c.done ? `At ${C.age(c)}, you've been left out by the local club, and nobody else is calling. That's the end of a career of ${matches(c.log.length)}.` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
-      if (spot !== from && !c.done) news.append(`${news.textContent ? ' ' : ''}${spot > from ? `You slip down the order to No. ${spot}.` : spot === 2 ? 'You\'ve been moved up to open the batting!' : `You've been moved up to No. ${spot}.`}`);
-      if (spot < from) news.className = 'up';
+      if (move && !c.done) news.append(` You start at No. ${spot}.`);
+      else if (spot !== from && !c.done) news.append(`${news.textContent ? ' ' : ''}${spot > from ? `You slip down the order to No. ${spot}.` : spot === 2 ? 'You\'ve been moved up to open the batting!' : `You've been moved up to No. ${spot}.`}`);
+      if (!move && spot < from) news.className = 'up';
       const age = C.age(c);
       if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${age === C.FADE + 1 ? ' The ball is starting to seem a little quicker.' : age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
       $('sumWtc').hidden = true;
