@@ -137,6 +137,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .form ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; }
 .form li { text-align: center; padding: 4px 0; border-radius: 3px; background: var(--board-2); font-variant-numeric: tabular-nums; }
 .form li.none { background: none; box-shadow: inset 0 0 0 1px rgba(240, 233, 210, .16); color: transparent; }
+.form .order { margin: 7px 0 0; font-size: 15px; color: var(--dim); }
 .form .risk { margin: 7px 0 0; font-size: 15px; color: #f0a08f; }
 #sumForm { margin: 0 0 14px; }
 /* Everything that isn't needed to start playing folds away to one line. */

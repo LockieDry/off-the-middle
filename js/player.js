@@ -200,7 +200,7 @@
       const kids = [el('h1', '', c ? c.name : name)];
       if (c) {
         const where = c.retired ? 'retired' : `${C().STAGES[c.stage].name} cricket`;
-        kids.push(el('p', 'who', [c.country, where, `age ${C().ageAfter(c.log.length)}`, `${c.left ? 'left' : 'right'}-hand bat`].join(', ')));
+        kids.push(el('p', 'who', [c.country, where, `age ${C().ageAfter(c.log.length)}`, `${c.left ? 'left' : 'right'}-hand bat`, c.retired ? '' : C().order(c.log) === 2 ? 'opens' : `bats at ${C().spotName(C().order(c.log))}`].filter(Boolean).join(', ')));
       }
       if (careers.length > 1) kids.push(pick(careers.map((k, i) => [i, `${count(P.stats(k.log).runs, 'run')}${k.retired ? ', retired' : ''}`]), view.career, (career) => draw({ career, level: 'all', shown: PAGE }), 'Career'));
       if (c) {

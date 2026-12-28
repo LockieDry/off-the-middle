@@ -13,13 +13,14 @@
 
   // `need`: runs in the last five innings to be picked for the next level.
   // `floor`: fewer than this in five innings and you are dropped.
+  // `up` and `down`: runs an innings, over your last four, to move up the order or slip down it.
   // `fee`: what you are paid for a match, in dollars.
   // `balls`: the most you can face in an innings (not in a five-day Test). `par`: an over from the others.
   const STAGES = [
-    { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
-    { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
-    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
-    { name: 'Test', level: 'test', fee: 15000, need: Infinity, floor: 45, balls: 120, rate: 3.5, wkt: 0.17, against: null },
+    { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, up: 16, down: 6, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
+    { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, up: 20, down: 9, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
+    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, up: 25, down: 12, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
+    { name: 'Test', level: 'test', fee: 15000, need: Infinity, floor: 45, up: 30, down: 14, balls: 120, rate: 3.5, wkt: 0.17, against: null },
   ];
   const COUNTRIES = ['Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland', 'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe'];
   const MATES = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
@@ -60,6 +61,34 @@
   // Innings the selectors are looking at: the latest ones since you got to this level.
   const both = (log) => log.flatMap((i) => (i.t ? [i, i.t] : [i]));
   C.form = (c) => both(c.log.slice(Math.max(c.since, c.log.length - LAST))).slice(-LAST).map((i) => i.r);
+
+  // Your place in the order: everyone starts at No. 5. Runs in your last four innings, since
+  // you last moved or changed level, take you up a place, as far as opening (2), or down to
+  // No. 6. Like everything else it is worked out from the log.
+  const TOP = 2;
+  const LOW = 6;
+  const FEW = 4;
+  C.order = function (log) {
+    let spot = 5;
+    let seen = [];
+    log.forEach((m, k) => {
+      if (k && log[k - 1].s !== m.s) seen = [];
+      seen = [...seen, ...both([m]).map((i) => i.r)].slice(-FEW);
+      if (seen.length < FEW) return;
+      const mean = seen.reduce((a, b) => a + b, 0) / FEW;
+      const to = mean >= STAGES[m.s].up ? Math.max(TOP, spot - 1) : mean < STAGES[m.s].down ? Math.min(LOW, spot + 1) : spot;
+      if (to !== spot) seen = [];
+      spot = to;
+    });
+    return spot;
+  };
+  C.spotName = (spot) => (spot <= TOP ? 'opening' : `No. ${spot}`);
+  // What it takes to go up a place, in words.
+  C.orderNote = function (c) {
+    const spot = C.order(c.log);
+    if (spot <= TOP) return 'You open the batting.';
+    return `You bat at No. ${spot}. ${FEW * STAGES[c.stage].up} runs in four innings ${spot - 1 <= TOP ? 'and you open' : `moves you up to No. ${spot - 1}`}.`;
+  };
 
   C.stats = function (list) {
     const t = { matches: list.length, outs: 0, runs: 0, balls: 0, fours: 0, sixes: 0, fifties: 0, hundreds: 0, ducks: 0, wins: 0, draws: 0, best: 0, bestOut: true };
@@ -108,9 +137,9 @@
     // Tests follow the championship's fixtures, if your country is in it.
     const tie = c.stage === 3 ? CK.Championship.view(c).next : null;
     const against = tie ? tie.against : rnd.pick(st.against || COUNTRIES.filter((x) => x !== c.country));
-    const wkts = rnd.pick([1, 2, 2, 2, 3]);
+    const wkts = C.order(c.log) - TOP; // openers go in at the start
     if (c.stage === 3) return (c.live = CK.TestMatch.open({ stage: 3, against, pos: wkts, tie }, c.country, rnd, MATES));
-    const over = 4 + 3 * wkts + Math.floor(rnd() * 5);
+    const over = wkts ? 4 + 3 * wkts + Math.floor(rnd() * 5) : 0;
     const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
     const overs = (2 * st.balls) / 6;
     let theirs = Math.round(clamp((over + overs * 0.95) * st.rate * (1 + 0.17 * rnd.gauss()), 45, 480));
@@ -235,11 +264,12 @@
     const m = c.live;
     const deals = CK.Sponsors.active(c);
     i.q = result;
+    const was = C.order(c.log);
     c.log.push(i);
     const paid = CK.Sponsors.owed(deals, c);
     i.e = paid.reduce((a, p) => a + p.match + p.bonus, 0);
     c.live = null;
-    return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c) };
+    return { m, won: i.w, result, fee: STAGES[i.s].fee, paid, move: C.review(c), was, spot: C.order(c.log) };
   }
 
   // 1 = picked for the next level, -1 = dropped, 0 = as you were. Dropped from the local

@@ -459,7 +459,7 @@
       bar.hidden = top;
       const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : String(form[i]))));
       last.setAttribute('aria-label', 'Your last five innings');
-      box.replaceChildren(goal, bar, last);
+      box.replaceChildren(goal, bar, last, make('p', 'order', C.orderNote(c)));
       if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
     }
 
@@ -674,7 +674,7 @@
       $('sumNote').textContent = `Off ${plural(a.b, 'ball')}${a.o ? `, ${a.o}` : ''}.${a.d ? ` Longest six ${a.d.toFixed(1)} m.` : ''}`;
       this.showInnings(m);
       $('sumNews').className = '';
-      $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. You're in next, at ${m.team} for ${m.wkts}.`;
+      $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. ${m.wkts ? `You're in next, at ${m.team} for ${m.wkts}` : 'You open the innings'}.`;
       $('sumPay').textContent = '';
       $('sumForm').replaceChildren();
       $('sumWtc').hidden = $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
@@ -693,7 +693,7 @@
       const T = CK.TestMatch;
       if (C.rest(c.live, this.rnd)) return this.showRest();
       const deals = CK.Sponsors.active(c);
-      const { m, result, move, fee, paid } = C.finish(c, this.rnd);
+      const { m, result, move, fee, paid, was: from, spot } = C.finish(c, this.rnd);
       this.saveCareer();
       this.phase = 'summary';
       this.input.unlock();
@@ -704,6 +704,8 @@
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : c.done ? `At ${C.age(c)}, you've been left out by the local club, and nobody else is calling. That's the end of a career of ${matches(c.log.length)}.` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
+      if (spot !== from && !c.done) news.append(`${news.textContent ? ' ' : ''}${spot > from ? `You slip down the order to No. ${spot}.` : spot === 2 ? 'You\'ve been moved up to open the batting!' : `You've been moved up to No. ${spot}.`}`);
+      if (spot < from) news.className = 'up';
       const age = C.age(c);
       if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${age === C.FADE + 1 ? ' The ball is starting to seem a little quicker.' : age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
       $('sumWtc').hidden = true;
@@ -1029,7 +1031,8 @@
         this.hud.over(m.all % 6 ? m.over : []);
         this.refresh();
         const T = CK.TestMatch;
-        const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : `You come in at ${m.team} for ${m.wkts}`)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. You come in at ${m.team} for ${m.wkts}` : `Batting first. You come in at ${m.team} for ${m.wkts}`;
+        const inAt = m.start[1] ? `You come in at ${m.team} for ${m.wkts}` : 'You open the batting';
+        const say = m.inns ? `${m.tie && !m.my.length && !m.balls ? `${CK.Championship.about(m.tie)}. ` : ''}${T.which(m)}, day ${T.day(m)}. ${m.balls ? `You're ${m.runs} not out` : (m.inns.length > 1 ? T.stand(m) : inAt)}` : m.balls ? `Back at the crease on ${m.runs}` : m.target ? `Chasing ${m.target}. ${inAt}` : `Batting first. ${inAt}`;
         const pitch = m.inns && T.day(m) > 3 ? `. The pitch is ${T.day(m) > 4 ? 'crumbling' : 'wearing'}: watch for turn and seam.` : '';
         return this.hud.call(`Against ${m.against}`, say + pitch, '', pitch ? 4200 : 3200);
       }

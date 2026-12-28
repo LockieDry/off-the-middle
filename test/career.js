@@ -40,6 +40,28 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   C.merge(e, saved(all.slice(0, 3)));
   check('live match from an old level is dropped', e.stage === 1 && !e.live);
 }
+// The batting order: start at 5, up with runs, down without, and the same from any device.
+{
+  const check = (what, ok) => {
+    if (!ok) throw new Error(`order: ${what}`);
+  };
+  const log = (n, r, s = 0) => Array.from({ length: n }, () => ({ s, r, b: 30, o: 'b', f: 0, x: 0 }));
+  check('starts at 5', C.order([]) === 5 && C.order(log(3, 90)) === 5);
+  check('up one place at a time', C.order(log(4, 30)) === 4 && C.order(log(8, 30)) === 3 && C.order(log(12, 30)) === 2);
+  check('no higher than opening', C.order(log(40, 90)) === 2);
+  check('stays put on middling scores', C.order(log(40, 10)) === 5);
+  check('down, but not past 6', C.order(log(4, 0)) === 6 && C.order(log(40, 0)) === 6);
+  check('and back', C.order([...log(12, 30), ...log(4, 0)]) === 3);
+  check('keeps your place at a new level', C.order([...log(4, 30), ...log(3, 0, 1)]) === 4);
+  const c = C.create('x', 'India');
+  c.log = log(12, 30);
+  const m = C.open(c, CK.rng(3));
+  check('openers start at nought', m.team === 0 && m.wkts === 0 && m.mate && m.next === 2);
+  c.stage = 3;
+  c.log = log(12, 40, 3);
+  const t = C.open(c, CK.rng(3));
+  check('and in Tests', t.pos === 0 && t.at && t.team === 0 && t.wkts === 0);
+}
 // Age: ten matches a year whatever the level, and which hand you bat with.
 {
   const check = (what, ok) => {
