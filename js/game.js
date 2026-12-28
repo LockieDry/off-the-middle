@@ -762,6 +762,7 @@
         if (key !== this.boardKey) return;
         note.textContent = rows.length ? '' : 'Nobody yet. You could be first.';
         if (small) $('boardHint').textContent = rows.length ? `${rows[0].name} leads` : '';
+        const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
@@ -769,11 +770,11 @@
           li.classList.toggle('six', sixes);
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
-            : rich ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}`
+            : rich ? played(r)
             : career && r.levels
-            ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}`
+            ? played(r)
             : career // the database hasn't got the record by level yet
-            ? `${CK.Career.STAGES[r.stage].name}, ${matches(r.matches)}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}`
+            ? `${played(r)}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}`
             : `${r.balls} balls`;
           for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
             const el = document.createElement('span');

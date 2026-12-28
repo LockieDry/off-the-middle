@@ -45,7 +45,8 @@
   // `done`: too old and out of form for even the local club to pick.
   C.create = (name, country, left = false) => ({ v: 1, name, country, left, handDue: left, stage: 0, since: 0, done: false, log: [], deals: [], live: null, id: null, sent: 0 });
 
-  C.age = (c) => DEBUT + Math.floor(c.log.length / YEAR);
+  C.ageAfter = (matches) => DEBUT + Math.floor(matches / YEAR);
+  C.age = (c) => C.ageAfter(c.log.length);
   // How far past your best you are: 0 up to FADE, 1 ten years later.
   C.fade = (c) => clamp((C.age(c) - FADE) / 10, 0, 1.2);
   // What the selectors want from five innings, at your age.

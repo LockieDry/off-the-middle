@@ -48,6 +48,7 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   const inn = (r, s = 0) => ({ s, r, b: 40, o: 'out', f: 1, x: 0, w: true, v: 'x' });
   const c = C.create('x', 'India', true);
   check('starts at 17', C.age(c) === 17 && !C.fade(c));
+  check('ages for the leaderboard', C.ageAfter(9) === 17 && C.ageAfter(10) === 18 && C.ageAfter(72) === 24);
   const play = (n, r) => {
     for (let i = 0; i < n && !c.done; i++) {
       c.log.push(inn(r, c.stage));
