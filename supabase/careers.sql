@@ -31,7 +31,7 @@ create table if not exists public.career_innings (
 );
 alter table public.career_innings add column if not exists longest numeric(4, 1); -- the longest six, in metres
 alter table public.career_innings add column if not exists sponsors int not null default 0; -- what sponsors paid, in dollars
--- Tests are two innings and can be drawn. The second innings is empty if there wasn't one.
+-- Tests and State matches are two innings and can be drawn. The second innings is empty if there wasn't one.
 alter table public.career_innings add column if not exists drawn boolean not null default false;
 alter table public.career_innings add column if not exists runs2 int;
 alter table public.career_innings add column if not exists balls2 int;
@@ -146,11 +146,11 @@ begin
   if p_match is distinct from c.matches + 1 then
     raise exception 'A match is missing';
   end if;
-  -- A Test innings can be as long as there is time for; the check below is what stops
+  -- An innings in a Test or a State match can be as long as there is time for; the check below is what stops
   -- anyone making one up.
   if p_won is null or p_drawn is null
-    or not public.innings_ok(p_runs, p_balls, p_out, p_fours, p_sixes, (array[48, 60, 90, 1500])[c.stage + 1])
-    or (c.stage < 3 and (p_drawn or p_balls2 is not null))
+    or not public.innings_ok(p_runs, p_balls, p_out, p_fours, p_sixes, (array[48, 60, 1500, 1500])[c.stage + 1])
+    or (c.stage < 2 and (p_drawn or p_balls2 is not null))
     or (p_drawn and p_won)
     or (p_balls2 is not null and not public.innings_ok(p_runs2, p_balls2, p_out2, p_fours2, p_sixes2, 1500))
   then

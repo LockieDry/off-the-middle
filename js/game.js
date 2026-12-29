@@ -522,7 +522,7 @@
       const wtc = tests ? CK.Championship.view(c) : null;
       const up = c.stage === 3 && wtc.next;
       const spot = up && CK.Conditions.venue(c, up);
-      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `Test v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}. ${CK.Conditions.about(c.live, T.day(c.live))}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
+      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `${T.kind(c.live)} v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}. ${CK.Conditions.about(c.live, T.day(c.live))}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
       $('wtcFold').hidden = !tests;
       if (tests) {
         this.showWtc($('menuWtc'), wtc);
@@ -636,7 +636,7 @@
       if (!m) $('sumFull').hidden = true;
       if (table.id === 'sumInns') $('sumBoard').hidden = !!m && !m.end;
       if (!m) return;
-      table.caption.textContent = m.end ? `Test match against ${m.against}` : `Test match, day ${CK.TestMatch.day(m)}, ${CK.TestMatch.session(m)}`;
+      table.caption.textContent = m.end ? `${CK.TestMatch.kind(m)} against ${m.against}` : `${CK.TestMatch.kind(m)}, day ${CK.TestMatch.day(m)}, ${CK.TestMatch.session(m)}`;
       table.tBodies[0].replaceChildren(...CK.TestMatch.card(m).map((i) => {
         const tr = document.createElement('tr');
         const who = tr.insertCell();
@@ -732,7 +732,7 @@
       const age = C.age(c);
       if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${age === C.FADE + 1 ? ' The ball is starting to seem a little quicker.' : age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
       $('sumWtc').hidden = true;
-      if (m.inns) this.showWtc($('sumWtc'), CK.Championship.view(c));
+      if (m.inns && m.stage === 3) this.showWtc($('sumWtc'), CK.Championship.view(c));
       this.showForm($('sumForm'));
       if (c.done) $('sumForm').replaceChildren();
       if (move > 0) this.sound.cheer(1);
@@ -823,7 +823,9 @@
           bio.setAttribute('aria-label', `Full bio of ${r.name}`);
           li.append(bio);
           li.addEventListener('click', () => this.openPlayer(r.name)); // anywhere on the row
-          if (career && r.levels) li.append(this.levelTable(r.levels));
+          // Only the levels that count for most; the rest are on the player's page.
+          const best = career && r.levels ? r.levels.filter((l) => l.stage >= 2) : [];
+          if (best.length) li.append(this.levelTable(best));
           return li;
         }));
       } catch (e) {
@@ -1392,9 +1394,9 @@
 
     // ---- reviewing an lbw ---------------------------------------------------------
     // How many you have left. Null where there are none and the umpire is never wrong.
-    // An innings of ten wickets has three; in a career Test you get one for the match.
+    // An innings of ten wickets has three; in a career Test you get one for the match. State cricket has none.
     get reviews() {
-      if (this.inCareer) return this.match && this.match.inns ? this.match.reviews ?? 1 : null;
+      if (this.inCareer) return this.match && this.match.inns && this.match.stage === 3 ? this.match.reviews ?? 1 : null;
       return this.opts.mode === 'score' && this.opts.level === 'test' ? this.inn.reviews ?? 3 : null;
     }
 
@@ -1704,10 +1706,10 @@
           const m = this.match;
           const score = `${m.team} for ${m.wkts}`;
           // Overnight the sky can change, which matters: cloud means swing.
-          const day = Math.ceil(m.gone / (CK.TestMatch.FULL / 5));
+          const day = CK.TestMatch.dayDone(m);
           const sky = [day, day + 1].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
           const change = /Rain/.test(m.brk) ? ` ${plural(m.wet, 'over')} lost.` : m.brk === 'Stumps' && day < 5 && sky[0] !== sky[1] ? ` Tomorrow will be ${sky[1]}${sky[1] === 'cloudy' ? ', so expect swing' : ''}.` : '';
-          if (m.brk) this.hud.call(m.brk, `Day ${Math.ceil(m.gone / (CK.TestMatch.FULL / 5))}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
+          if (m.brk) this.hud.call(m.brk, `Day ${CK.TestMatch.dayDone(m)}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
           else this.hud.call(score, said, '', 3000);
           m.brk = '';
           if (CK.Career.ended(this.match)) this.endInnings();

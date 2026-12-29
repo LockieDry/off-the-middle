@@ -10,6 +10,8 @@ const check = (what, ok, m) => {
 const WHO = { newcomer: [0.08, 0.07, 0.29], novice: [0.09, 0.2, 0.3], decent: [0.03, 0.28, 0.25], expert: [0.01, 0.2, 0.3] };
 const pct = (a, b) => `${Math.round((100 * a) / b)}%`;
 const mean = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+for (const stage of [3, 2]) {
+console.log(stage === 3 ? 'Tests' : 'State matches');
 for (const who in WHO) {
   const [o, f, s] = WHO[who];
   const n = 1500;
@@ -18,7 +20,7 @@ for (const who in WHO) {
   const overs = [], faced = [], longest = [], twice = [];
   for (let k = 0; k < n; k++) {
     const rnd = CK.rng(k + 1);
-    const c = Object.assign(C.create('x', 'Australia'), { stage: 3 });
+    const c = Object.assign(C.create('x', 'Australia'), { stage });
     const m = C.open(c, rnd);
     let again = true;
     let mine = 0;
@@ -34,7 +36,7 @@ for (const who in WHO) {
         if (!C.ended(m)) check('the same partner on the card', m.mate === T.now(m).bat[T.now(m).in.find((k) => k !== m.slot)].n, m);
         check('strike', C.ended(m) || m.strike);
         check('overs stay in step', m.all % 6 === m.gone % 6, m);
-        check('the clock only goes forward', T.day(m) >= day && m.gone <= T.FULL);
+        check('the clock only goes forward', T.day(m) >= day && m.gone <= T.full(m) && T.day(m) <= (stage === 3 ? 5 : 4));
         day = T.day(m);
         check('the score adds up', m.team === T.now(m).runs && m.wkts === T.now(m).wkts && m.team >= m.start[0] + m.runs);
       }
@@ -66,9 +68,9 @@ for (const who in WHO) {
     if (m.end.won) check('won', us > them && !m.end.drawn, m);
     else if (/Lost/.test(m.end.text)) check('lost', us < them && !m.end.drawn, m);
     else if (/tied/.test(m.end.text)) check('tied', us === them && i.length === 4, m);
-    else check('drawn', m.end.drawn && m.gone >= T.FULL - 12, m);
+    else check('drawn', m.end.drawn && m.gone >= T.full(m) - 12, m);
     const e = C.finish(c, rnd);
-    check('logged', !c.live && c.log.length === 1 && e.fee === 15000 && C.stats(c.log).runs === m.my.reduce((a, x) => a + x.r, 0) && C.form(c).length === m.my.length);
+    check('logged', !c.live && c.log.length === 1 && e.fee === (stage === 3 ? 15000 : 2000) && C.stats(c.log).runs === m.my.reduce((a, x) => a + x.r, 0) && (e.move || C.form(c).length === m.my.length));
     end[m.end.drawn ? 'drawn' : m.end.won ? 'won' : /tied/.test(m.end.text) ? 'tied' : 'lost']++;
     end.innings += /an innings/.test(m.end.text);
     end.follow += !!m.follow;
@@ -82,4 +84,5 @@ for (const who in WHO) {
   }
   faced.sort((a, b) => a - b);
   console.log(`${who.padEnd(9)} won ${pct(end.won, n)}, lost ${pct(end.lost, n)}, drew ${pct(end.drawn, n)}, tied ${end.tied} of ${n}; by an innings ${pct(end.innings, n)}, follow-on ${pct(end.follow, n)}, declared ${pct(end.dec, n)} (set a target ${end.set} times and lost ${end.caught}); all out for ${all.map(mean).join('/')}; ${mean(overs)} overs; you bat twice ${pct(twice.reduce((a, b) => a + b, 0), n)}, face ${mean(faced)} balls a match (1 in 20 more than ${faced[Math.floor(n * 0.95)]}), longest ${longest.reduce((a, b) => Math.max(a, b))}`);
+}
 }

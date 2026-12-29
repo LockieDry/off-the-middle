@@ -1,7 +1,7 @@
 // Career mode: one batter, from the local club to Test cricket.
 //
 // You bat once a match, until you are out or the overs run out. Tests are the full five
-// days, with two innings: see js/testmatch.js. The strike changes as in any match: when
+// days and State matches four, with two innings: see js/testmatch.js. The strike changes as in any match: when
 // your partner is facing, those balls happen off screen. So there is a real score and a
 // real result. The selectors go on your last five innings at the level you are at.
 //
@@ -15,11 +15,11 @@
   // `floor`: fewer than this in five innings and you are dropped, if you bat at No. 5 or lower.
   // `up` and `down`: runs an innings, over your last four, to move up the order or slip down it.
   // `fee`: what you are paid for a match, in dollars.
-  // `balls`: the most you can face in an innings (not in a five-day Test). `par`: an over from the others.
+  // `balls`: the most you can face in an innings (not in State matches or Tests, which are only limited by time). `par`: an over from the others.
   const STAGES = [
     { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, up: 16, down: 6, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
     { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, up: 20, down: 9, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
-    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, up: 25, down: 12, balls: 90, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
+    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, up: 25, down: 12, balls: 120, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
     { name: 'Test', level: 'test', fee: 15000, need: Infinity, floor: 45, up: 30, down: 14, balls: 120, rate: 3.5, wkt: 0.17, against: null },
   ];
   const COUNTRIES = ['Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland', 'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe'];
@@ -143,6 +143,15 @@
   // ---- a match ------------------------------------------------------------------
   const overOf = (st, rnd) => Math.max(0, Math.round(st.rate + rnd.gauss() * 2.4));
 
+  // Once in a long while rain and big scores mean the match is over before you have batted.
+  // Nobody wants to play that one: start again.
+  function long(base, us, rnd) {
+    let m;
+    do m = CK.TestMatch.open(base(), us, rnd, MATES);
+    while (m.end);
+    return m;
+  }
+
   C.open = function (c, rnd) {
     const st = STAGES[c.stage];
     // Tests follow the championship's fixtures, if your country is in it.
@@ -152,8 +161,12 @@
     const W = CK.Conditions;
     if (c.stage === 3) {
       const at = W.venue(c, tie || { against, home: rnd() < 0.5 });
-      const base = { stage: 3, me: c.name, against, pos: wkts, tie, ground: at.ground, pitch: at.pitch, ...W.weather(at.host, 5, rnd) };
-      return (c.live = CK.TestMatch.open(base, c.country, rnd, MATES));
+      const base = () => ({ stage: 3, me: c.name, against, pos: wkts, tie, ground: at.ground, pitch: at.pitch, ...W.weather(at.host, 5, rnd) });
+      return (c.live = long(base, c.country, rnd));
+    }
+    if (c.stage === 2) {
+      const base = () => ({ stage: 2, me: c.name, against, pos: wkts, tie: null, ...W.local(c.country, rnd, 4, 576) });
+      return (c.live = long(base, 'Your state', rnd));
     }
     const over = wkts ? 4 + 3 * wkts + Math.floor(rnd() * 5) : 0;
     const team = Math.round(over * st.rate * rnd.range(0.7, 1.15));
@@ -249,7 +262,7 @@
   C.left = (m) => (m.inns ? CK.TestMatch.left(m) : STAGES[m.stage].balls - m.balls);
   C.ended = (m) => (m.inns ? !!m.out || CK.TestMatch.over(m) : !!(m.out || m.wkts >= 10 || C.left(m) <= 0 || (m.target && m.team >= m.target)));
 
-  // Your innings in a Test is over. True if you will bat again: then `wait` is set until
+  // Your innings in a Test or State match is over. True if you will bat again: then `wait` is set until
   // you go out there.
   C.rest = (m, rnd) => !!m.inns && (m.wait = CK.TestMatch.rest(m, rnd, MATES));
 

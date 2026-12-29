@@ -70,7 +70,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | LBW reviews: how often the umpire is wrong, what your partner sees, ball tracking | `js/review.js` (check with `node test/review.js`), `reviews` in `js/game.js` for how many you get |
 | Getting the picture back after a phone drops the graphics | `build()` in `js/renderer.js`, `waitForPicture()` in `js/game.js` |
 | Full scorecards | `mark()` in `js/testmatch.js` for the figures, `js/scorecard.js` for the page |
-| Test matches: time, scoring, declarations | `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
+| Tests (five days of 90 overs) and State matches (four of 96): time, scoring, follow-ons, declarations | `TEST` and `STATE` in `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
 | Pitches, Test grounds, cloud and rain | `js/conditions.js` (check with `PITCH=green CLOUD=1 node test/sim.js test`) |
 | World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |

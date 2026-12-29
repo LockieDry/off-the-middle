@@ -2,8 +2,8 @@
 //
 // Decided when a match starts and kept with it:
 //   ground  where it is     pitch  a key of PITCH
-//   sky     how cloudy each day is, 0 to 1 (a Test has five)
-//   rain    [{ at, to }]    balls of match time lost, still to come (Tests only)
+//   sky     how cloudy each day is, 0 to 1 (a Test has five, a State match four)
+//   rain    [{ at, to }]    balls of match time lost, still to come (Tests and State matches)
 // A match from before these existed has none of them, and plays on an ordinary pitch.
 (function (root) {
   const CK = (root.CK = root.CK || {});
@@ -67,9 +67,9 @@
   };
 
   // A match at a lower level: any of the pitches they play on at home.
-  W.local = function (country, rnd) {
+  W.local = function (country, rnd, days = 1, day = 540) {
     const pitch = rnd() < 0.35 ? 'fair' : rnd.pick(HOME[country].at)[1];
-    return { ground: '', pitch, ...W.weather(country, 1, rnd) };
+    return { ground: '', pitch, ...W.weather(country, days, rnd, day) };
   };
 
   const FAIR = PITCH.fair;

@@ -1,4 +1,5 @@
-// A Test match: five days of 90 overs, two innings each, and it can be a draw.
+// A Test match: five days of 90 overs, two innings each, and it can be a draw. State
+// matches are the same over four days of 96, like the Sheffield Shield.
 //
 // You only bat; the other innings are worked out an over at a time. The match object
 // is the career's live one (js/career.js), which keeps your innings and your team's
@@ -10,9 +11,12 @@
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const { clamp } = CK;
-  const SESSION = 180; // balls: 30 overs
-  const DAY = 3 * SESSION;
-  const FULL = 5 * DAY;
+  // Balls in a day, how many days, and how far behind you can be made to follow on.
+  const TEST = { day: 540, days: 5, follow: 200 };
+  const STATE = { day: 576, days: 4, follow: 150 };
+  const shape = (m) => (m.stage === 2 ? STATE : TEST);
+  const full = (m) => shape(m).day * shape(m).days;
+  const FULL = TEST.day * TEST.days; // a pitch wears by the ball, so this is for both
   const CHANGE = 12; // balls lost when one side goes in after the other
   const RATE = 3.4; // runs an over
   const WICKET = 0.087; // chance of a wicket in an over
@@ -20,20 +24,22 @@
   // nobody makes 500 batting last.
   const WEAR = 0.55; // how much likelier a wicket is on the last day, when the pitch has gone
 
-  const T = { FULL };
+  const T = { FULL, full };
   const now = (m) => m.inns[m.inns.length - 1];
   const total = (m, us) => m.inns.reduce((a, i) => a + (i.us === us ? i.runs : 0), 0);
-  const left = (m) => FULL - m.gone;
+  const left = (m) => full(m) - m.gone;
   const by = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   T.now = now;
   T.left = left;
-  T.day = (m) => Math.min(5, Math.floor(m.gone / DAY) + 1);
-  T.session = (m) => ['morning', 'afternoon', 'evening'][Math.floor((Math.min(m.gone, FULL - 1) % DAY) / SESSION)];
+  T.day = (m) => Math.min(shape(m).days, Math.floor(m.gone / shape(m).day) + 1);
+  T.dayDone = (m) => Math.ceil(m.gone / shape(m).day); // at a break: the day it was in
+  T.kind = (m) => (m.stage === 2 ? 'State match' : 'Test match');
+  T.session = (m) => ['morning', 'afternoon', 'evening'][Math.floor((3 * (Math.min(m.gone, full(m) - 1) % shape(m).day)) / shape(m).day)];
   T.lead = (m, us = true) => total(m, us) - total(m, !us);
   T.over = (m) => {
     const i = now(m);
-    return !!(m.end || i.wkts >= 10 || i.dec || (i.target && i.runs >= i.target) || m.gone >= FULL);
+    return !!(m.end || i.wkts >= 10 || i.dec || (i.target && i.runs >= i.target) || m.gone >= full(m));
   };
 
   // Runs an over, and the chance of a wicket, for whoever is in now.
@@ -70,8 +76,9 @@
       if (!m.my.length && !m.at) return false;
       if (m.at && !m.out && [50, 100, 150, 200, 250, 300].some((x) => m.runs < x && m.runs >= x - (x === 50 ? 10 : 15))) return false;
     }
-    if (n === 0) return i.runs >= 600 || (i.runs >= 480 && overs < 290);
-    if (n === 1) return lead >= 300 || (lead >= 180 && overs < 210);
+    const k = full(m) / FULL; // less time, so they get on with it
+    if (n === 0) return i.runs >= 600 * k || (i.runs >= 480 * k && overs < 290 * k);
+    if (n === 1) return lead >= 300 * k || (lead >= 180 * k && overs < 210 * k);
     // Setting a target: more than they could get in the time, and out of reach of anyone
     // if there is plenty of it. Check how often this goes wrong with test/testmatch.js.
     return n === 2 && overs >= 12 && lead > Math.min(540, 215 + 2.6 * overs);
@@ -100,6 +107,11 @@
     'Sri Lanka': ['Amarasinghe', 'Dissanayake', 'Fonseka', 'Gunaratne', 'Jayalath', 'Wickrama'],
     'West Indies': ['Baptiste', 'Charles', 'Gittens', 'Joseph', 'Prescod', 'Toussaint'],
     Zimbabwe: ['Chigumba', 'Dube', 'Moyo', 'Ncube', 'Sibanda', 'Tembo'],
+    'Highland State': ['Abbot', 'Cairns', 'Drummond', 'Farrow', 'Innes', 'Munro'],
+    'the Coast': ['Banks', 'Dorsey', 'Fisher', 'Harbour', 'Marlow', 'Sandford'],
+    'Capital Territory': ['Bellamy', 'Crowe', 'Everett', 'Langton', 'Prior', 'Winslow'],
+    'the Lakes': ['Brooker', 'Eastwood', 'Gilroy', 'Kendal', 'Poole', 'Waters'],
+    'Southern Plains': ['Barlow', 'Cutler', 'Drover', 'Holloway', 'Meadows', 'Stockman'],
   };
   const side = (m, us) => (us ? m.xi : [...TOP[m.against], 'Pillay', 'Vance', 'Thorne', 'Maddox', 'Akers']);
   // Your team's bowlers come in last: quicks first, as in ATTACK.
@@ -266,14 +278,14 @@
         m.gone = to;
         m.brk = 'Rain stops play';
       }
-    } else if (m.gone % SESSION === 0) m.brk = ['Lunch', 'Tea', 'Stumps'][(m.gone / SESSION - 1) % 3];
+    } else if (m.gone % (shape(m).day / 3) === 0) m.brk = ['Lunch', 'Tea', 'Stumps'][((3 * m.gone) / shape(m).day - 1) % 3];
     if (!T.over(m) && declares(m)) i.dec = true;
   };
 
   function begin(m, us, rnd) {
     const n = m.inns.length;
     const i = { us, runs: 0, wkts: 0, balls: 0, dec: false, target: 0, luck: clamp(1 + 0.32 * rnd.gauss(), n === 3 ? 0.78 : 0.5, 1.8) };
-    if (n) m.gone = Math.min(FULL, Math.ceil(m.gone / 6) * 6 + CHANGE);
+    if (n) m.gone = Math.min(full(m), Math.ceil(m.gone / 6) * 6 + CHANGE);
     if (n === 3) i.target = T.lead(m, !us) + 1;
     m.inns.push(i);
     openCard(m, i);
@@ -291,9 +303,9 @@
     if (i.target && i.runs >= i.target) return beat(i.us, by(10 - i.wkts, 'wicket'));
     if (n === 4 && i.wkts >= 10) return lead ? beat(!i.us, by(-lead, 'run')) : finish(m, false, false, `Match tied with ${m.against}`);
     if (n === 3 && i.wkts >= 10 && lead < 0) return beat(!i.us, `an innings and ${by(-lead, 'run')}`);
-    if (m.gone + CHANGE >= FULL) return finish(m, false, true, `Match drawn with ${m.against}`);
-    // 200 behind on first innings: they can be sent straight back in.
-    if (n === 2 && lead <= -200 && rnd() < 0.6) {
+    if (m.gone + CHANGE >= full(m)) return finish(m, false, true, `Match drawn with ${m.against}`);
+    // Well behind on first innings: they can be sent straight back in.
+    if (n === 2 && lead <= -shape(m).follow && rnd() < 0.6) {
       m.follow = true;
       return begin(m, i.us, rnd);
     }
