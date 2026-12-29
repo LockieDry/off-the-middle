@@ -133,7 +133,8 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #sumTable { margin-top: 14px; }
 #newCareer, #loginForm { margin-top: 14px; }
 #loginForm .go { margin-top: 12px; }
-#lName, #cCountry, #lPass, #newPass, #leaguePage input { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+/* An iPhone zooms in on any field with text under 16px. */
+#lName, #cCountry, #lPass, #newPass, #leaguePage input { width: 210px; font: inherit; font-size: 16px; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
 #cSide { margin: 0; color: var(--dim); font-size: 15px; }
 #cTitle { margin: 1px 0 0; font-size: 30px; line-height: 1.1; color: var(--cream); }
 #cLive { margin: 6px 0 0; line-height: 1.35; color: var(--willow); }
