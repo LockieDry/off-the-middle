@@ -51,6 +51,7 @@
         if (c && c.v === 1) this.career = c;
       } catch (e) { /* no career yet, or storage is blocked */ }
       this.phase = 'menu';
+      this.page = 'homePage';
       this.paused = false;
       this.gt = 0;
       this.time = 0;
@@ -178,8 +179,10 @@
           career: this.career ? '' : 'Start at the local club. Bat your way to Tests for your country.',
           nets: 'Practice. Nothing counts.',
         }[this.opts.mode];
+        $('modeRow').hidden = this.inCareer && !!this.career;
+        $('homeHow').hidden = !!(this.opts.taught || this.career);
         this.players.render();
-        if (this.boardFor !== this.boardAt) this.loadBoard($('menuBoard'), 5);
+        this.fillSheet();
       };
       document.querySelectorAll('[data-opt]').forEach((el) =>
         el.addEventListener('click', () => {
@@ -188,7 +191,9 @@
           if (el.dataset.opt === 'level') this.opts.marker = v === 'backyard' || v === 'village';
           this.applyOpts();
           save();
+          if (el.dataset.opt === 'mode') this.board = null;
           sync();
+          if (el.closest('#morePage')) this.goHome();
         })
       );
       $('sens').addEventListener('input', (e) => {
@@ -215,12 +220,23 @@
       $('back').addEventListener('click', () => this.toMenu());
       $('bioBack').addEventListener('click', () => history.back());
       $('myBio').addEventListener('click', () => this.openPlayer(this.career.name));
-      window.addEventListener('popstate', () => this.closePlayer());
+      history.replaceState(null, ''); // a refresh starts at home, whatever was open
+      window.addEventListener('popstate', (e) => {
+        if (this.reading) this.closePlayer();
+        else if (this.phase === 'menu') this.sheet((e.state && e.state.sheet) || 'homePage');
+      });
+      document.querySelectorAll('[data-go]').forEach((el) => el.addEventListener('click', () => this.go(el.dataset.go)));
+      document.querySelectorAll('[data-close]').forEach((el) => el.addEventListener('click', () => history.back()));
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Escape' && this.phase === 'menu' && !this.reading && this.page !== 'homePage') history.back();
+      });
+      $('homeLeague').addEventListener('click', () => this.go(this.players.leagues.length ? 'boardPage' : 'leaguePage'));
+      $('boardInvite').addEventListener('click', () => this.players.share(this.players.league, $('menuBoard').querySelector('.note')));
       document.querySelectorAll('[data-board]').forEach((el) => el.addEventListener('click', () => {
         this.board = el.dataset.board;
         const small = !!el.closest('#menuBoard');
         this.boardFor = null;
-        this.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10);
+        this.loadBoard(small ? $('menuBoard') : $('sumBoard'), 10);
       }));
       $('cCountry').append(...['', ...CK.Career.COUNTRIES].map((x) => new Option(x || 'Choose one', x)));
       const press = (ids, k) => ids.forEach((id, i) => {
@@ -262,6 +278,7 @@
         this.career = null;
         this.saveCareer();
         sync();
+        if (this.phase === 'menu') this.goHome();
       };
       twice('leave', () => (this.career && this.career.live ? 'The match you are in will be lost. Click again to log out' : 'Click again to log out'), async () => {
         const c = this.career;
@@ -296,13 +313,77 @@
       });
       this.sync = sync;
       this.players = new CK.Players(this);
-      // With room to spare, or before a first go on a phone, show more from the start.
-      const wide = matchMedia('(min-width: 761px)').matches;
-      $('boardFold').open = wide;
-      $('howFold').open = wide || !(this.opts.taught || this.career);
       this.applyOpts();
       sync();
       this.players.start();
+    }
+
+    // ---- the sheets over the ground --------------------------------------------
+    sheet(name) {
+      this.page = name;
+      document.querySelectorAll('#menu .sheet').forEach((el) => (el.hidden = el.id !== name));
+      $(name).scrollTop = 0;
+      $('top').classList.toggle('deep', name !== 'homePage');
+      this.players.place();
+      this.fillSheet();
+    }
+
+    // Open one, so that the phone's own back button closes it again.
+    go(name) {
+      const depth = ((history.state && history.state.depth) || 0) + 1;
+      history.pushState({ sheet: name, depth }, '');
+      this.sheet(name);
+      const close = $(name).querySelector('[data-close]');
+      if (close) close.focus({ preventScroll: true });
+    }
+
+    goHome() {
+      const depth = history.state && history.state.depth;
+      this.sheet('homePage');
+      if (depth) history.go(-depth);
+    }
+
+    // Fetch what the open sheet shows, if it isn't there already.
+    fillSheet() {
+      if (this.page === 'boardPage' && this.boardFor !== this.boardAt) this.loadBoard($('menuBoard'), 10);
+      if (this.page === 'homePage' && this.phase === 'menu' && !this.placed) this.showPlace();
+    }
+
+    // Anything that puts a leaderboard out of date puts your place in the league out too.
+    set boardFor(at) {
+      this.boardIs = at;
+      if (at === null) this.placed = false;
+    }
+    get boardFor() {
+      return this.boardIs;
+    }
+
+    // One line on the home sheet: where you stand in your league.
+    async showPlace() {
+      const { me, leagues } = this.players;
+      const say = (what, why) => {
+        $('placeWhat').textContent = what;
+        $('placeWhy').textContent = why;
+      };
+      const l = this.players.league || leagues[0];
+      if (!me || !l) return say('Play your friends', 'Make a private league, or join one');
+      this.placed = true;
+      say(l.name, plural(l.members.length, 'player'));
+      try {
+        const rows = await CK.Scores.careers(100, { player: me.id, league: l.id });
+        const now = this.players.league || this.players.leagues[0];
+        if (!now || now.id !== l.id) return;
+        const i = rows.findIndex((r) => r.name.toLowerCase() === me.name.toLowerCase());
+        if (i < 0) return say(l.name, rows.length ? `${rows[0].name} leads. You're yet to finish a match` : 'Nobody has finished a career match yet');
+        const other = rows[i ? i - 1 : 1];
+        const nth = `${i + 1}${['st', 'nd', 'rd'][i % 10 > 2 || (i > 9 && i < 13) ? 3 : i % 10] || 'th'}`;
+        const gap = other && Math.abs(other.runs - rows[i].runs);
+        say(`${nth} in ${l.name}`, !other ? 'Nobody else has finished a match yet'
+          : other.stage !== rows[i].stage ? (i ? `${other.name} is ahead, playing ${CK.Career.STAGES[other.stage].name} cricket` : `${other.name} is next, playing ${CK.Career.STAGES[other.stage].name} cricket`)
+          : `${plural(gap, 'run')} ${i ? 'behind' : 'ahead of'} ${other.name}`);
+      } catch (e) {
+        this.placed = false; // try again next time
+      }
     }
 
     // ---- career ---------------------------------------------------------------
@@ -480,6 +561,10 @@
       $('accountHint').className = me ? '' : 'new';
       $('retire').hidden = !on || !c;
       $('login').hidden = !me;
+      $('loginRow').hidden = !!me;
+      $('homeSponsor').hidden = $('nums').hidden = true;
+      $('moreName').textContent = me ? me.name : c ? c.name : 'Menu';
+      $('moreSide').textContent = '';
       $('passNote').textContent = '';
       $('newPass').value = '';
       $('passForm').hidden = me ? !this.changing : !c;
@@ -497,14 +582,17 @@
       $('sponsorFold').hidden = $('menuSponsors').hidden;
       $('sponsorHint').textContent = offer ? 'New offer' : `${stuck} on your bat`;
       $('sponsorHint').className = offer ? 'new' : '';
-      $('cStage').textContent = c.name;
-      $('cSide').textContent = `Age ${C.age(c)}, ${c.done ? 'not selected' : c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`}`;
+      $('homeSponsor').hidden = !offer;
+      $('moreSide').textContent = `Age ${C.age(c)}, ${c.done ? 'not selected' : c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`}`;
       const T = CK.TestMatch;
       const tests = c.stage === 3 || c.log.some((i) => i.s === 3);
       const wtc = tests ? CK.Championship.view(c) : null;
       const up = c.stage === 3 && wtc.next;
       const spot = up && CK.Conditions.venue(c, up);
-      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account.' : c.live && c.live.inns ? `${T.kind(c.live)} v ${c.live.against}, day ${T.day(c.live)}. ${T.stand(c.live)}. ${CK.Conditions.about(c.live, T.day(c.live))}` : up ? `Next: v ${up.against}. ${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
+      const live = c.live && c.live.inns && c.live;
+      $('cSide').textContent = `${c.name}, age ${C.age(c)}`;
+      $('cTitle').textContent = c.done ? 'A career to look back on' : live ? `${live.stage === 3 ? c.country : T.kind(live)} v ${live.against}` : up ? `${c.country} v ${up.against}` : `${C.STAGES[c.stage].name} cricket`;
+      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account in the menu.' : live ? `Day ${T.day(live)}. ${T.stand(live)}. ${CK.Conditions.about(live, T.day(live))}` : up ? `${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
       $('wtcFold').hidden = !tests;
       if (tests) {
         this.showWtc($('menuWtc'), wtc);
@@ -521,6 +609,14 @@
         tr.className = name === 'Career' ? 'all' : '';
         for (const v of [name, t.matches, t.runs, dp(t.average), dp(t.rate, 0), t.fifties, t.hundreds, t.matches ? `${t.best}${t.bestOut ? '' : '*'}` : '–']) tr.insertCell().textContent = v;
         return tr;
+      }));
+      $('nums').hidden = !all.matches;
+      $('nums').replaceChildren(...[[all.runs.toLocaleString('en-AU'), 'runs'], [dp(all.average), 'average'], [all.hundreds, 'hundreds'], [`${all.best}${all.bestOut ? '' : '*'}`, 'best']].map(([n, what]) => {
+        const d = document.createElement('div');
+        const b = document.createElement('b');
+        b.textContent = n;
+        d.append(b, what);
+        return d;
       }));
       $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${all.draws ? `${plural(all.draws, 'draw')}, ` : ''}${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}` : '';
       $('statsFold').hidden = !all.matches;
@@ -568,7 +664,9 @@
       const choose = (id) => {
         S.sign(c, id);
         this.saveCareer();
-        this.showSponsors(box);
+        if (this.phase === 'menu') this.showCareer();
+        else this.showSponsors(box);
+        if (this.page === 'sponsorPage' && box.hidden) history.back(); // nothing left to see
         // Anything already on its way to the database left without this.
         Promise.resolve(this.sending).then(() => c === this.career && this.sendCareer());
       };
@@ -786,7 +884,6 @@
         const rows = await (rich ? CK.Scores.earnings(n, who) : sixes ? CK.Scores.sixes(n, who) : career ? CK.Scores.careers(n, who) : CK.Scores.top(key, n, who));
         if (at !== this.boardAt) return;
         note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
-        if (small) $('boardHint').textContent = rows.length ? `${rows[0].name} leads` : '';
         const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.replaceChildren(...rows.map((r) => {
@@ -827,7 +924,7 @@
     // ---- a player's page --------------------------------------------------------
     async openPlayer(name) {
       if (this.phase !== 'menu' && this.phase !== 'summary') return;
-      const from = $(this.phase);
+      const from = this.phase === 'menu' ? $(this.page) : $(this.phase);
       this.reading = { name, from: this.phase, top: from.scrollTop };
       const mine = this.reading;
       const box = $('bio');
@@ -844,7 +941,7 @@
       $('player').scrollTop = 0;
       $('bioBack').focus({ preventScroll: true });
       // So the phone's own back button closes it.
-      history.pushState({ player: true }, '');
+      history.pushState({ ...history.state, player: true }, '');
       const c = this.career;
       try {
         const data = await CK.Scores.player(name);
@@ -863,7 +960,7 @@
       this.reading = null;
       if (this.phase !== r.from) return;
       this.screen(r.from);
-      $(r.from).scrollTop = r.top;
+      (r.from === 'menu' ? $(this.page) : $(r.from)).scrollTop = r.top;
     }
 
     // After a match, offer the new version if one has been published.
@@ -967,6 +1064,7 @@
       this.hud.clearCall();
       this.hud.hint('');
       this.screen('menu');
+      this.sheet('homePage');
       this.sync();
     }
 
@@ -1966,6 +2064,14 @@
         c.yaw = Math.atan2(to[0], -to[2]) - 0.2;
         c.pitch = -0.085;
         c.fov = 0.72;
+        if (this.phase === 'menu' && this.aspect < 0.8) {
+          // On a phone the sheet covers the bottom half: look down the pitch above it.
+          const sway = Math.sin(this.menuT * 0.12);
+          c.pos = [sway * 2.2, 4.6, 13];
+          c.yaw = -sway * 0.075;
+          c.pitch = -0.3;
+          c.fov = 1.02;
+        }
         return;
       }
       if (this.replay) return CK.Review.camera(c, this.aspect);
@@ -2320,9 +2426,18 @@
       CK.game = new Game();
     } catch (e) {
       console.error(e);
+      // Old scripts with a new page can't start: fetch them all again, once.
+      try {
+        const last = +sessionStorage.getItem('refetched') || 0;
+        if (/^http/.test(location.protocol) && Date.now() - last > 60000) {
+          sessionStorage.setItem('refetched', Date.now());
+          CK.Update.go();
+          return;
+        }
+      } catch (x) { /* storage blocked: just say what's wrong */ }
       const el = $('fatal');
       el.hidden = false;
-      el.textContent = `Couldn't start the 3D view: ${e.message}`;
+      el.textContent = `Couldn't start the game: ${e.message}. Refresh the page to try again.`;
     }
   });
 })(window);

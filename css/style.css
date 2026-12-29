@@ -88,12 +88,10 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 .screen.on { display: flex; }
 .board { margin: auto; width: min(860px, 100%); background: rgba(18, 38, 29, .96); border: 1px solid rgba(240, 233, 210, .18); border-radius: 6px; padding: 26px 32px 28px; }
 .board.small { width: min(460px, 100%); }
-#menu .board { margin-left: max(auto, 0px); }
 h1 { margin: 0 0 16px; font-size: 40px; line-height: 1.05; font-weight: 600; }
 h2 { margin: 18px 0 6px; font-size: 16px; font-weight: 600; color: var(--willow); }
 .lead { margin: 6px 0 20px; font-size: 18px; max-width: 34em; }
 .note { margin: 7px 0 0; font-size: 15px; color: var(--dim); }
-.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; }
 .row { display: inline-flex; flex-wrap: wrap; gap: 5px; }
 button { font: inherit; color: var(--cream); background: var(--board-2); border: 1px solid transparent; border-radius: 4px; padding: 7px 13px; cursor: pointer; }
 button:hover { border-color: rgba(240, 233, 210, .45); }
@@ -135,11 +133,10 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #sumTable { margin-top: 14px; }
 #newCareer, #loginForm { margin-top: 14px; }
 #loginForm .go { margin-top: 12px; }
-#lName, #cCountry, #lPass, #newPass, #leagueFold input { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
-#cHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 16px; }
-#cStage { font-size: 22px; }
-#cSide { color: var(--dim); font-size: 15px; }
-#cLive { margin: 6px 0 0; color: var(--willow); }
+#lName, #cCountry, #lPass, #newPass, #leaguePage input { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+#cSide { margin: 0; color: var(--dim); font-size: 15px; }
+#cTitle { margin: 1px 0 0; font-size: 30px; line-height: 1.1; color: var(--cream); }
+#cLive { margin: 6px 0 0; line-height: 1.35; color: var(--willow); }
 #cLive:empty, .form:empty { display: none; }
 /* How close you are to being picked, and your last five scores. */
 .form { margin: 10px 0 0; }
@@ -153,24 +150,43 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .form .order { margin: 7px 0 0; font-size: 15px; color: var(--dim); }
 .form .risk { margin: 7px 0 0; font-size: 15px; color: #f0a08f; }
 #sumForm { margin: 0 0 14px; }
-/* Everything that isn't needed to start playing folds away to one line. */
-.fold { margin-top: 8px; background: rgba(27, 53, 41, .55); border-radius: 4px; }
-.fold + .fold { margin-top: 6px; }
-.fold > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; list-style: none; font-weight: 600; border-radius: 4px; }
-.fold > summary::-webkit-details-marker { display: none; }
-.fold > summary:focus-visible { outline: 2px solid var(--willow); outline-offset: 2px; }
-.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
-.fold[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
-.fold > summary span { margin-left: auto; font-weight: 400; font-size: 15px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.fold > summary span.new { padding: 1px 9px; border-radius: 10px; background: var(--willow); color: var(--board); font-weight: 600; }
-.fold > :not(summary) { margin-left: 12px; margin-right: 12px; }
-.fold > :last-child { padding-bottom: 12px; }
-.fold .sponsors { margin-top: 0; margin-bottom: 0; }
-.fold .sponsors h2, .fold .leaders h2 { display: none; }
-.fold table { width: calc(100% - 24px); }
-.fold .set:last-child { padding-bottom: 14px; }
+/* The menu: the ground above, and one sheet over it at a time. */
+#menu { padding: 0; overflow: hidden; }
+#top { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; padding: calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 14px calc(18px + env(safe-area-inset-left)); }
+#top h1 { margin: 0; font-size: 32px; color: var(--board); }
+.round { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
+#top .round { background: var(--board); }
+#top.deep .round { visibility: hidden; }
+.sheet { position: absolute; left: 24px; bottom: 24px; width: min(460px, calc(100% - 48px)); max-height: calc(100% - 100px); overflow: auto; overscroll-behavior: contain; padding: 20px 20px 22px; background: rgba(18, 38, 29, .97); border-radius: 16px; }
+.sheet .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
+.sheet .head h2 { margin: 0; min-width: 0; font-size: 26px; line-height: 1.15; color: var(--cream); overflow-wrap: anywhere; }
+.sheet .sponsors { margin: 0; }
+.sheet .sponsors h2, .sheet .leaders h2 { display: none; }
+#homePage #careerBox + #levelRow h2 { margin-top: 12px; }
+#modeRow .note { margin-bottom: 0; }
+/* A line at the bottom of the home sheet that opens something. */
+.strip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin-top: 8px; padding: 8px 12px 8px 14px; text-align: left; border-radius: 6px; }
+.strip > span { flex: 1; min-width: 0; }
+.strip b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.strip small { display: block; font-size: 15px; line-height: 1.25; color: var(--dim); }
+.strip svg { flex: none; }
+#homeSponsor { background: var(--willow); color: var(--board); }
+#homeSponsor small { color: inherit; }
+.chev { flex: none; color: var(--dim); }
+#homeSponsor .chev { color: inherit; }
+/* The menu sheet. */
+#moreSide { margin: -8px 0 12px; color: var(--dim); }
+#moreSide:empty { display: none; }
+#nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; font-size: 14px; color: var(--dim); }
+#nums b { display: block; font-size: 25px; line-height: 1.1; font-weight: 600; color: var(--cream); font-variant-numeric: tabular-nums; }
+.row.wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rows { display: grid; gap: 5px; margin-top: 12px; }
+.line-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 12px 0 14px; text-align: left; }
+.line-row b { flex: 1; font-weight: 600; white-space: nowrap; }
+.line-row span { min-width: 0; font-size: 15px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.line-row span.new { padding: 1px 9px; border-radius: 10px; background: var(--willow); color: var(--board); font-weight: 600; }
 /* An invitation to a league, before anything else on the menu. */
-#invite { margin: 0 0 20px; padding: 14px 16px; background: var(--board-2); border-radius: 4px; }
+#invite { margin: 0 0 14px; padding: 14px 16px; background: var(--board-2); border-radius: 4px; }
 #invite p { margin: 0; }
 #inviteWhat { font-size: 18px; line-height: 1.35; }
 #invite .go { margin-top: 12px; }
@@ -188,9 +204,9 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #leagueList ul button { background: none; color: var(--dim); font-size: 14px; }
 #leagueList .note { margin: 6px 0; }
 #leagueTools .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; padding-bottom: 12px; }
-#leagueFold form:not(#loginForm) { display: flex; gap: 8px; margin: 0 0 10px; }
-#leagueFold #loginForm { padding-bottom: 14px; }
-#leagueFold form:not(#loginForm) input { flex: 1; width: 0; min-width: 0; font-size: 16px; }
+#leaguePage form:not(#loginForm) { display: flex; gap: 8px; margin: 0 0 10px; }
+#leaguePage #loginForm { padding-bottom: 14px; }
+#leaguePage form:not(#loginForm) input { flex: 1; width: 0; min-width: 0; font-size: 16px; }
 .scope { display: flex; gap: 5px; margin: 0 0 6px; overflow-x: auto; }
 .scope button { flex: none; font-size: 15px; background: none; border-color: transparent; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); }
 .scope button.on { color: var(--willow); border-bottom-color: var(--willow); font-weight: 600; }
@@ -323,10 +339,8 @@ body.lost { background: var(--board); }
 @media (max-width: 760px) {
   .leaders li table, .wtc table { font-size: 12px; }
   .leaders li td, .leaders li th, .wtc td, .wtc th { padding-left: 3px; }
-  .cols { grid-template-columns: 1fr; gap: 14px; }
   .board { padding: 20px; }
   h1 { font-size: 30px; margin-bottom: 12px; }
-  .cols { gap: 6px; }
   #score { left: 8px; top: 8px; min-width: 190px; }
   #map { right: 8px; top: 8px; }
   #radar { width: 92px; height: 102px; }
@@ -383,4 +397,13 @@ body.review #hud #call { top: calc(56px + env(safe-area-inset-top)); }
   body.review #hud #call { top: 6px; }
   body.review #hud #callBig { font-size: 26px; }
   #ask, #track { left: auto; right: calc(12px + env(safe-area-inset-right)); bottom: 12px; transform: none; width: 270px; }
+}
+/* On a phone the sheet is the bottom of the screen; on its side, the right of it. */
+@media (max-width: 600px) {
+  .sheet { left: 0; right: 0; bottom: 0; width: auto; max-height: calc(100% - 84px - env(safe-area-inset-top)); padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); border-radius: 18px 18px 0 0; }
+  .sheet:not(#homePage) { min-height: calc(100% - 150px); }
+}
+@media (max-height: 500px) {
+  .sheet { left: auto; right: 0; top: 0; bottom: 0; width: 56%; max-height: none; min-height: 0; padding: 14px calc(16px + env(safe-area-inset-right)) calc(14px + env(safe-area-inset-bottom)) 16px; border-radius: 0; }
+  #top { right: 56%; }
 }

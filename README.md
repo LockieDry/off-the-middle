@@ -94,7 +94,10 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | What shows on a phone | the end of `css/style.css` |
 | Logging in, private leagues and invite links | `js/players.js`, and `supabase/players.sql` |
 | A player's full bio: stats and match history | `js/player.js`, and `player_page` in `supabase/careers.sql` |
-| What the menu shows first, and what is folded away | the `fold` rows in `index.html`, `showForm` in `js/game.js` |
+| What the home screen shows, and the sheets that open over it | the `sheet` sections in `index.html`, `sheet` and `showCareer` in `js/game.js` |
+
+**Before every publish, run `node test/stamp.js`.** It marks each script in `index.html`
+with a fingerprint, so nobody's browser mixes a new page with old scripts.
 
 `node test/sim.js` bats thousands of balls with simulated players to check the
 balance (add a level, e.g. `node test/sim.js test`, for one level only; `AGE=40` for an

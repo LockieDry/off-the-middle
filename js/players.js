@@ -187,7 +187,7 @@
     // There is one login form. It goes wherever it is needed.
     place() {
       const g = this.game;
-      const at = g.phase === 'summary' ? 'sumLogin' : !$('invite').hidden ? 'inviteLogin' : g.inCareer ? 'careerLogin' : 'leagueLogin';
+      const at = g.phase === 'summary' ? 'sumLogin' : g.page === 'leaguePage' ? 'leagueLogin' : !$('invite').hidden ? 'inviteLogin' : g.inCareer ? 'careerLogin' : 'leagueLogin';
       if ($('loginForm').parentNode !== $(at)) $(at).append($('loginForm'));
       $('loginForm').hidden = !!this.me;
     }
@@ -204,9 +204,10 @@
       const mine = this.me && this.leagues.find((l) => l.code === this.code.toUpperCase());
       if (mine) { // in it already
         this.show(mine.id);
-        $('boardFold').open = true;
         this.answered();
-        return this.game.sync();
+        this.game.sync();
+        if (this.game.phase === 'menu') this.game.go('boardPage');
+        return;
       }
       this.asked = true;
       const say = (text) => {
@@ -272,8 +273,8 @@
       this.show(got.league);
       $('codeForm').hidden = true;
       $('codeIn').value = '';
-      $('boardFold').open = true;
       this.game.sync();
+      if (this.game.page === 'homePage') this.game.go('boardPage');
       if (this.league) $('leagueNote').textContent = `You're in ${this.league.name}.`;
     }
 
@@ -286,10 +287,9 @@
       }
     }
 
-    async share(l) {
+    async share(l, note = $('leagueNote')) {
       const url = this.link(l);
       const text = `Join ${l.name} on Sticky Wicket`;
-      const note = $('leagueNote');
       if (navigator.share && this.game.input.touch) {
         try {
           return await navigator.share({ title: 'Sticky Wicket', text, url });
@@ -305,11 +305,14 @@
       }
     }
 
-    // The leagues fold, the invitation and the switch above the leaderboards.
+    // The leagues sheet, the invitation and the switch above the leaderboards.
     render() {
       const g = this.game;
       this.place();
       $('inviteJoin').hidden = !this.me || !this.code;
+      $('boardTitle').textContent = this.league ? this.league.name : 'Leaderboard';
+      $('boardInvite').hidden = !this.league;
+      $('boardLeagues').textContent = this.leagues.length ? 'Your leagues' : 'Make a private league';
       $('leagueWhy').hidden = !!this.me;
       $('leagueTools').hidden = !this.me;
       $('leagueHint').textContent = this.leagues.length === 1 ? this.leagues[0].name : this.leagues.length ? String(this.leagues.length) : 'Play your friends';
@@ -322,7 +325,7 @@
           const b = button(l.name, () => {
             this.show(l.id);
             this.render();
-            g.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10);
+            g.loadBoard($(small ? 'menuBoard' : 'sumBoard'), 10);
           }, on ? 'on' : '');
           b.setAttribute('aria-pressed', on);
           return b;

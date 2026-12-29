@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#12261d">
 <title>Sticky Wicket</title>
 <meta name="description" content="A Test cricket batting game where your mouse or finger is the bat. Work your way up from the local club to five-day Tests.">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=da98743c">
 </head>
 <body>
 <canvas id="view" aria-label="Cricket ground, seen from behind the batter"></canvas>
@@ -48,9 +48,13 @@
 </div>
 
 <main id="menu" class="screen on">
-  <div class="board">
+  <header id="top">
     <h1>Sticky Wicket</h1>
+    <button type="button" id="menuBtn" class="round" data-go="morePage" aria-label="Menu"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button>
+  </header>
 
+  <!-- One sheet shows at a time over the ground: sheet() in js/game.js. -->
+  <section class="sheet" id="homePage">
     <section id="invite" hidden>
       <p id="inviteWhat" role="status"></p>
       <div id="inviteLogin"></div>
@@ -59,14 +63,14 @@
       <p class="note" id="inviteNote" role="status"></p>
     </section>
 
-    <div class="cols">
-      <div>
+    <div id="modeRow">
         <div class="row" role="group" aria-label="Mode">
           <button data-opt="mode" data-val="score">High score</button>
           <button data-opt="mode" data-val="career">Career</button>
           <button data-opt="mode" data-val="nets">Nets</button>
         </div>
         <p class="note" id="modeNote"></p>
+    </div>
         <div id="careerBox">
           <div id="careerLogin">
             <form id="loginForm">
@@ -88,7 +92,8 @@
             <p class="note" id="cNote" role="status"></p>
           </form>
           <div id="myCareer">
-            <div id="cHead"><b id="cStage"></b><span id="cSide"></span></div>
+            <p id="cSide"></p>
+            <h2 id="cTitle"></h2>
             <p id="cLive"></p>
             <div class="form" id="cForm"></div>
           </div>
@@ -115,27 +120,60 @@
             <button data-opt="bowler" data-val="4">Leg-spin</button>
           </div>
         </div>
-        <button id="play" class="go">Go out to bat</button>
-        <p class="note" id="best"></p>
-        <details class="fold" id="sponsorFold" hidden><summary>Sponsors<span id="sponsorHint"></span></summary>
-          <section class="sponsors" id="menuSponsors"></section>
-        </details>
-        <details class="fold" id="wtcFold" hidden><summary>Test Championship<span id="wtcHint"></span></summary>
-          <section id="menuWtc" class="wtc"></section>
-        </details>
-        <details class="fold" id="statsFold" hidden><summary>My stats<span id="statsHint"></span></summary>
+    <button id="play" class="go">Go out to bat</button>
+    <p class="note" id="best"></p>
+    <button type="button" class="strip" id="homeSponsor" data-go="sponsorPage" hidden><span><b>New sponsor offer</b><small>Choose who goes on your bat</small></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="strip" id="homeLeague"><svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4a3 3 0 0 0 3.4 4M17 6h3a3 3 0 0 1-3.4 4M12 14v4M8.5 20h7" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg><span><b id="placeWhat"></b><small id="placeWhy"></small></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <button type="button" class="plain" id="homeHow" data-go="howPage">How to bat</button>
+  </section>
+
+  <section class="sheet" id="boardPage" hidden>
+    <div class="head"><h2 id="boardTitle">Leaderboard</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+         <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Careers</button><button type="button" data-board="score">Scores</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+        
+    <button type="button" class="go" id="boardInvite">Invite a friend</button>
+    <button type="button" class="plain" id="boardLeagues" data-go="leaguePage">Leagues</button>
+  </section>
+  <section class="sheet" id="morePage" hidden>
+    <div class="head"><h2 id="moreName">Menu</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <p id="moreSide"></p>
+    <div id="nums"></div>
+        <div class="row wide" role="group" aria-label="Mode">
+          <button data-opt="mode" data-val="score">High score</button>
+          <button data-opt="mode" data-val="career">Career</button>
+          <button data-opt="mode" data-val="nets">Nets</button>
+        </div>
+    <div class="rows">
+      <button type="button" class="line-row" id="statsFold" data-go="statsPage" hidden><b>My stats</b><span id="statsHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="wtcFold" data-go="wtcPage" hidden><b>Test Championship</b><span id="wtcHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="sponsorFold" data-go="sponsorPage" hidden><b>Sponsors</b><span id="sponsorHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="leagueFold" data-go="leaguePage"><b>Leagues</b><span id="leagueHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="howFold" data-go="howPage"><b>How to bat</b><span id="howHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="setFold" data-go="setPage"><b>Settings</b><span id="setHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="accountFold" data-go="accountPage" hidden><b>Account</b><span id="accountHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="line-row" id="loginRow" data-go="leaguePage"><b>Sign up or log in</b><span id="loginHint"></span><svg class="chev" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    </div>
+  </section>
+  <section class="sheet" id="statsPage" hidden>
+    <div class="head"><h2>My stats</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
             <table id="cTable"><thead><tr><th></th><th>M</th><th>Runs</th><th>Avg</th><th>SR</th><th>50s</th><th>100s</th><th>Best</th></tr></thead><tbody></tbody></table>
             <p class="note" id="cMore"></p>
             <p id="cMoney"></p>
             <button type="button" id="myBio" class="plain">Full bio and match history</button>
-        </details>
-      </div>
-
-      <div>
-        <details class="fold" id="boardFold"><summary>Leaderboard<span id="boardHint"></span></summary>
-        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Careers</button><button type="button" data-board="score">Scores</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
-        </details>
-        <details class="fold" id="leagueFold"><summary>Leagues<span id="leagueHint"></span></summary>
+        
+  </section>
+  <section class="sheet" id="wtcPage" hidden>
+    <div class="head"><h2>Test Championship</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+          <section id="menuWtc" class="wtc"></section>
+        
+  </section>
+  <section class="sheet" id="sponsorPage" hidden>
+    <div class="head"><h2>Sponsors</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+          <section class="sponsors" id="menuSponsors"></section>
+        
+  </section>
+  <section class="sheet" id="leaguePage" hidden>
+    <div class="head"><h2>Leagues</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
           <div id="leagueWhy"><p class="note">Make a private league and send your friends the link. You need a login first.</p><div id="leagueLogin"></div></div>
           <ul id="leagueList"></ul>
           <div id="leagueTools">
@@ -144,8 +182,10 @@
             <form id="codeForm" hidden><input id="codeIn" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="League code"><button>Join</button></form>
           </div>
           <p class="note" id="leagueNote" role="status"></p>
-        </details>
-        <details class="fold" id="howFold"><summary>How to bat<span id="howHint"></span></summary>
+        
+  </section>
+  <section class="sheet" id="howPage" hidden>
+    <div class="head"><h2>How to bat</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
         <svg id="compass" viewBox="0 0 320 214" role="img" aria-label="Swing directions: up drives it straight along the ground, down ramps it over the keeper, left goes to the leg side, right goes to the off side, holding still blocks. Start below the ball to hit it in the air">
           <g fill="none" stroke="#d8b77c" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
             <path d="M160 78V34m-8 9 8-9 8 9"/><path d="M160 128v44m-8-9 8 9 8-9"/>
@@ -166,16 +206,20 @@
           <li class="mouse"><kbd>Space</kbd> hurry the bowler, or run <kbd>Esc</kbd> pause <kbd>M</kbd> mute <kbd>V</kbd> view</li>
           <li class="mouse"><kbd>W</kbd> <kbd>S</kbd> forward, back <kbd>A</kbd> <kbd>D</kbd> across</li>
         </ul>
-        </details>
-        <details class="fold" id="setFold"><summary>Settings<span id="setHint"></span></summary>
+        
+  </section>
+  <section class="sheet" id="setPage" hidden>
+    <div class="head"><h2>Settings</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
         <div class="set" id="myHandRow" hidden><span>You bat</span><span class="row" role="group" aria-label="You bat"><button type="button" id="myRight">Right-handed</button><button type="button" id="myLeft">Left-handed</button></span></div>
         <div class="set mouse"><span>Footwork</span><span class="row" role="group" aria-label="Footwork"><button data-opt="feet" data-val="auto">Automatic</button><button data-opt="feet" data-val="manual">Mine</button></span></div>
         <div class="set"><span>Running</span><span class="row" role="group" aria-label="Running"><button data-opt="running" data-val="auto">Automatic</button><button data-opt="running" data-val="manual">My call</button></span></div>
         <div class="set"><span>View</span><span class="row" role="group" aria-label="View"><button data-opt="view" data-val="keeper">Behind</button><button data-opt="view" data-val="helmet">Helmet</button></span></div>
         <div class="set"><span>Pitch markers</span><span class="row" role="group" aria-label="Pitch markers"><button data-opt="marker" data-val="true">On</button><button data-opt="marker" data-val="false">Off</button></span></div>
         <div class="set mouse"><label for="sens">Mouse speed</label><input id="sens" type="range" min="0.3" max="2.5" step="0.05"></div>
-        </details>
-        <details class="fold" id="accountFold" hidden><summary>Account<span id="accountHint"></span></summary>
+        
+  </section>
+  <section class="sheet" id="accountPage" hidden>
+    <div class="head"><h2>Account</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
           <div>
             <form id="passForm">
               <label for="newPass" id="passWhy"></label>
@@ -189,10 +233,8 @@
         </div>
         <button id="retire" class="plain">Retire and start a new career</button>
           </div>
-        </details>
-      </div>
-    </div>
-  </div>
+        
+  </section>
 </main>
 
 <div id="pauseBox" class="screen">
@@ -244,28 +286,28 @@
   <button id="reload" class="go">Reload</button>
 </div>
 <p id="fatal" hidden></p>
-<script src="js/math.js"></script>
-<script src="js/physics.js"></script>
-<script src="js/strokes.js"></script>
-<script src="js/batting.js"></script>
-<script src="js/bowling.js"></script>
-<script src="js/fielding.js"></script>
-<script src="js/renderer.js"></script>
-<script src="js/figures.js"></script>
-<script src="js/review.js"></script>
-<script src="js/input.js"></script>
-<script src="js/audio.js"></script>
-<script src="js/hud.js"></script>
-<script src="js/scores.js"></script>
-<script src="js/players.js"></script>
-<script src="js/update.js"></script>
-<script src="js/sponsors.js"></script>
-<script src="js/conditions.js"></script>
-<script src="js/testmatch.js"></script>
-<script src="js/championship.js"></script>
-<script src="js/career.js"></script>
-<script src="js/scorecard.js"></script>
-<script src="js/player.js"></script>
-<script src="js/game.js"></script>
+<script src="js/math.js?v=476fe4f7"></script>
+<script src="js/physics.js?v=0532b498"></script>
+<script src="js/strokes.js?v=f27845c9"></script>
+<script src="js/batting.js?v=c9da7c05"></script>
+<script src="js/bowling.js?v=2d1832bb"></script>
+<script src="js/fielding.js?v=2cb9aaea"></script>
+<script src="js/renderer.js?v=7c80df1a"></script>
+<script src="js/figures.js?v=9a03cb22"></script>
+<script src="js/review.js?v=de3f7c99"></script>
+<script src="js/input.js?v=af56193b"></script>
+<script src="js/audio.js?v=db6e965b"></script>
+<script src="js/hud.js?v=d0c58236"></script>
+<script src="js/scores.js?v=7272d7a8"></script>
+<script src="js/players.js?v=67a6ed31"></script>
+<script src="js/update.js?v=0972067a"></script>
+<script src="js/sponsors.js?v=4a3b8437"></script>
+<script src="js/conditions.js?v=7ec4cf10"></script>
+<script src="js/testmatch.js?v=87666ac0"></script>
+<script src="js/championship.js?v=cc897fff"></script>
+<script src="js/career.js?v=0ed238f5"></script>
+<script src="js/scorecard.js?v=385cf591"></script>
+<script src="js/player.js?v=dd47438f"></script>
+<script src="js/game.js?v=5030321d"></script>
 </body>
 </html>
