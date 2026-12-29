@@ -25,15 +25,22 @@ sponsors and match fees on the way.
 
 Backyard is 5 overs and 3 wickets; every other level is a full innings of ten
 wickets, which you can declare from the pause menu. Each level has its own
-leaderboard showing each name's best attempt.
+leaderboard showing each player's best attempt.
 
-Scores live in a Supabase project. The rules, and the checks on what can be saved,
-are in `supabase/scores.sql`; the browser side is `js/scores.js`. To remove a score,
-delete its row from the `scores` table in the Supabase dashboard.
-Careers work the same way, with their rules in `supabase/careers.sql`. A name and
-password open a career on any device; only a scrambled copy of the password is kept,
-and the file says how to reset a forgotten one. A career in
-progress is kept in the player's own browser.
+## Players and leagues
+
+One name and password covers high scores, a career and leagues, on any device. Nobody
+else can put a score up under your name. A private league is made from the Leagues
+row on the menu, and friends join by tapping the link it gives you. The leaderboards
+then show your league first, with Everyone one tap away. Whoever made the league can
+rename it and remove people, which also changes the link.
+
+It all lives in a Supabase project. The browser can only call the functions in
+`supabase/players.sql` (logins and leagues), `supabase/scores.sql` and
+`supabase/careers.sql`, run in that order; the browser side is `js/scores.js` and
+`js/players.js`. Only a scrambled copy of each password is kept, and `players.sql` says
+how to reset a forgotten one. To remove a score, delete its row from the `scores` table
+in the Supabase dashboard. A career in progress is kept in the player's own browser.
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
 
@@ -85,6 +92,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Camera positions | `VIEWS` in `js/game.js`, and `PHONE` for small touch screens |
 | Finger control, and the help it gets | `slide()` in `js/input.js`, `forTouch` in `js/batting.js` |
 | What shows on a phone | the end of `css/style.css` |
+| Logging in, private leagues and invite links | `js/players.js`, and `supabase/players.sql` |
 | A player's full bio: stats and match history | `js/player.js`, and `player_page` in `supabase/careers.sql` |
 | What the menu shows first, and what is folded away | the `fold` rows in `index.html`, `showForm` in `js/game.js` |
 
@@ -99,7 +107,8 @@ ageing batter, `LEFT=1` for a left-hander).
 `test/finger.js` plays with real touch events in the browser,
 `node test/yorkers.js` how often bowlers land what they try,
 `node test/career.js` how long it takes to get to Test cricket, and how careers end (and that one career
-on two devices stays in step), `test/passwords.js` is a pretend database for trying
-career passwords in the browser, `node test/sponsors.js` checks sponsor deals and how
+on two devices stays in step), `python3 test/server.py` runs the game with a throwaway
+database of its own for trying logins and leagues (with `--check`, it tests their rules
+instead; it needs Postgres), `node test/sponsors.js` checks sponsor deals and how
 full the bat gets, and
 `node test/drives.js` shows which mouse swings keep a straight drive on the ground.

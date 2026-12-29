@@ -1,6 +1,6 @@
-// The online leaderboards: one per level, each player's best attempt.
-// The database rules are in supabase/scores.sql. This key is meant to be public:
-// all it can do is start an attempt, read a leaderboard and save a finished score.
+// The online leaderboards, careers, logins and leagues.
+// The database rules are in supabase/*.sql. This key is meant to be public:
+// all it can do is start an attempt, read a leaderboard, save a finished score and log in.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const URL = 'https://vwrfcnmmxcofmwhifmuk.supabase.co';
@@ -24,26 +24,40 @@
     }
   }
 
+  // Boards are for everyone, or `who` = { player, league } for one league.
+  const only = (who) => (who ? { p_player: who.player, p_league: who.league } : {});
+
   CK.Scores = {
     start: (level) => call('start_attempt', { p_level: level }),
-    top: (level, n = 10) => call('leaderboard', { p_level: level, p_limit: n }),
-    save: (attempt, name, s) =>
-      call('submit_score', { p_attempt: attempt, p_name: name, p_runs: s.runs, p_balls: s.balls, p_wickets: s.wkts, p_fours: s.fours, p_sixes: s.sixes, p_longest: s.longest || null }),
-    sixes: (n = 10) => call('longest_sixes', { p_limit: n }),
+    top: (level, n = 10, who) => call('leaderboard', { p_level: level, p_limit: n, ...only(who) }),
+    save: (attempt, player, s) =>
+      call('submit_score', { p_attempt: attempt, p_player: player.id, p_name: player.name, p_runs: s.runs, p_balls: s.balls, p_wickets: s.wkts, p_fours: s.fours, p_sixes: s.sixes, p_longest: s.longest || null }),
+    sixes: (n = 10, who) => call('longest_sixes', { p_limit: n, ...only(who) }),
     // Careers: the rules are in supabase/careers.sql.
-    careers: (n = 10) => call('career_board', { p_limit: n }),
-    earnings: (n = 10) => call('top_earners', { p_limit: n }),
+    careers: (n = 10, who) => call('career_board', { p_limit: n, ...only(who) }),
+    earnings: (n = 10, who) => call('top_earners', { p_limit: n, ...only(who) }),
     startCareer: (c) => call('start_career', { p_name: c.name, p_country: c.country }),
-    openCareer: (name, country, password) => call('open_career', { p_name: name, p_country: country, p_password: password }),
-    joinCareer: (name, password) => call('join_career', { p_name: name, p_password: password }),
+    beginCareer: (player, country) => call('begin_career', { p_player: player, p_country: country }),
     loadCareer: (id) => call('load_career', { p_career: id }),
-    setPassword: (id, password) => call('set_career_password', { p_career: id, p_password: password }),
+    careerPassword: (id, password) => call('set_career_password', { p_career: id, p_password: password }),
+    careerPlayer: (id) => call('career_player', { p_career: id }),
     retireCareer: (id) => call('retire_career', { p_career: id }),
     saveDeals: (id, deals) => call('save_deals', { p_career: id, p_deals: deals }),
     saveHand: (id, left) => call('save_hand', { p_career: id, p_left: left }),
     // Opponents, dismissals and results, for match histories. A player's page, by name.
     saveDetails: (id, details) => call('save_details', { p_career: id, p_details: details }),
     player: (name) => call('player_page', { p_name: name }),
+    // Logging in and leagues: the rules are in supabase/players.sql.
+    signUp: (name, password) => call('sign_up', { p_name: name, p_password: password }),
+    logIn: (name, password) => call('log_in', { p_name: name, p_password: password }),
+    me: (player) => call('my_player', { p_player: player }),
+    setPassword: (player, password) => call('set_password', { p_player: player, p_password: password }),
+    seeLeague: (code) => call('see_league', { p_code: code }),
+    makeLeague: (player, name) => call('make_league', { p_player: player, p_name: name }),
+    joinLeague: (player, code) => call('join_league', { p_player: player, p_code: code }),
+    leaveLeague: (player, league) => call('leave_league', { p_player: player, p_league: league }),
+    renameLeague: (player, league, name) => call('rename_league', { p_player: player, p_league: league, p_name: name }),
+    removeMember: (player, league, name) => call('remove_member', { p_player: player, p_league: league, p_name: name }),
     // `n` is which match of the career this is, so sending one twice does no harm.
     saveMatch: (id, n, i) =>
       call('save_match', { p_career: id, p_match: n, p_runs: i.r, p_balls: i.b, p_out: !!i.o, p_fours: i.f, p_sixes: i.x, p_won: !!i.w, p_longest: i.d || null, p_sponsors: i.e || 0,

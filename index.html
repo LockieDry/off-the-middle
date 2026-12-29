@@ -51,6 +51,14 @@
   <div class="board">
     <h1>Sticky Wicket</h1>
 
+    <section id="invite" hidden>
+      <p id="inviteWhat" role="status"></p>
+      <div id="inviteLogin"></div>
+      <button type="button" id="inviteJoin" class="go">Join the league</button>
+      <button type="button" id="inviteNo" class="plain">Not now</button>
+      <p class="note" id="inviteNote" role="status"></p>
+    </section>
+
     <div class="cols">
       <div>
         <div class="row" role="group" aria-label="Mode">
@@ -60,16 +68,22 @@
         </div>
         <p class="note" id="modeNote"></p>
         <div id="careerBox">
+          <div id="careerLogin">
+            <form id="loginForm">
+              <div class="row" role="group" aria-label="Sign up or log in">
+                <button type="button" id="lNew">New player</button>
+                <button type="button" id="lHave">Log in</button>
+              </div>
+              <div class="set"><label for="lName">Your name</label><input id="lName" type="text" maxlength="16" spellcheck="false" autocomplete="username"></div>
+              <div class="set"><label for="lPass">Password</label><input id="lPass" type="password" maxlength="40"></div>
+              <p class="note" id="lHelp"></p>
+              <button class="go" id="lGo"></button>
+              <p class="note" id="lNote" role="status"></p>
+            </form>
+          </div>
           <form id="newCareer">
-            <div class="row" role="group" aria-label="New career or carry one on">
-              <button type="button" id="cNew" class="on" aria-pressed="true">New career</button>
-              <button type="button" id="cJoin" aria-pressed="false">Carry on a career</button>
-            </div>
-            <div class="set"><label for="cName">Your name</label><input id="cName" type="text" maxlength="16" spellcheck="false" autocomplete="username"></div>
-            <div class="set" id="countryRow"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
-            <div class="set" id="handRow"><span>You bat</span><span class="row" role="group" aria-label="You bat"><button type="button" id="cRight">Right-handed</button><button type="button" id="cLeft">Left-handed</button></span></div>
-            <div class="set"><label for="cPass">Password</label><input id="cPass" type="password" maxlength="40" autocomplete="new-password"></div>
-            <p class="note" id="cHelp"></p>
+            <div class="set"><label for="cCountry">Your country</label><select id="cCountry"></select></div>
+            <div class="set"><span>You bat</span><span class="row" role="group" aria-label="You bat"><button type="button" id="cRight">Right-handed</button><button type="button" id="cLeft">Left-handed</button></span></div>
             <button class="go" id="cGo">Start my career</button>
             <p class="note" id="cNote" role="status"></p>
           </form>
@@ -119,7 +133,17 @@
 
       <div>
         <details class="fold" id="boardFold"><summary>Leaderboard<span id="boardHint"></span></summary>
-        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+        <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Careers</button><button type="button" data-board="score">Scores</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+        </details>
+        <details class="fold" id="leagueFold"><summary>Leagues<span id="leagueHint"></span></summary>
+          <div id="leagueWhy"><p class="note">Make a private league and send your friends the link. You need a login first.</p><div id="leagueLogin"></div></div>
+          <ul id="leagueList"></ul>
+          <div id="leagueTools">
+            <div class="pair"><button type="button" id="newLeague">New league</button><button type="button" id="haveCode">Join with a code</button></div>
+            <form id="makeForm" hidden><input id="leagueName" type="text" maxlength="24" autocomplete="off" placeholder="Thursday Nets" aria-label="League name"><button>Make it</button></form>
+            <form id="codeForm" hidden><input id="codeIn" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="League code"><button>Join</button></form>
+          </div>
+          <p class="note" id="leagueNote" role="status"></p>
         </details>
         <details class="fold" id="howFold"><summary>How to bat<span id="howHint"></span></summary>
         <svg id="compass" viewBox="0 0 320 214" role="img" aria-label="Swing directions: up drives it straight along the ground, down ramps it over the keeper, left goes to the leg side, right goes to the off side, holding still blocks. Start below the ball to hit it in the air">
@@ -161,7 +185,7 @@
             <p class="note" id="passNote" role="status"></p>
             <div id="login">
           <button id="changePass" class="plain">Change password</button>
-          <button id="leave" class="plain">Leave this career on this device</button>
+          <button id="leave" class="plain">Log out</button>
         </div>
         <button id="retire" class="plain">Retire and start a new career</button>
           </div>
@@ -195,12 +219,13 @@
     <div class="form" id="sumForm"></div>
     <p id="sumPay"></p>
     <section class="sponsors" id="sumSponsors"></section>
-    <form id="saveForm" autocomplete="off">
-      <label for="who">Name for the leaderboard</label>
-      <div><input id="who" type="text" maxlength="16" spellcheck="false"><button id="saveBtn" class="go">Save score</button></div>
-    </form>
+    <div id="saveForm">
+      <p id="saveWhy">To put this on the leaderboard, sign up or log in.</p>
+      <div id="sumLogin"></div>
+      <button type="button" id="saveBtn" class="go">Save score</button>
+    </div>
     <p class="note" id="saveNote" role="status"></p>
-    <section class="leaders" id="sumBoard"><h2></h2><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="runs">Runs</button><button type="button" data-board="sixes">Longest sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+    <section class="leaders" id="sumBoard"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Careers</button><button type="button" data-board="score">Scores</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
     <table id="sumTable"><thead><tr><th>Batter</th><th></th><th>Runs</th><th>Balls</th></tr></thead><tbody id="sumCard"></tbody></table>
     <button id="again" class="go">Bat again</button>
     <button id="back" class="plain">Change settings</button>
@@ -232,6 +257,7 @@
 <script src="js/audio.js"></script>
 <script src="js/hud.js"></script>
 <script src="js/scores.js"></script>
+<script src="js/players.js"></script>
 <script src="js/update.js"></script>
 <script src="js/sponsors.js"></script>
 <script src="js/conditions.js"></script>

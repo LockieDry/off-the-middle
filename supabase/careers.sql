@@ -1,4 +1,4 @@
--- Careers for Sticky Wicket. Run after scores.sql. Safe to run again.
+-- Careers for Sticky Wicket. Run after players.sql and scores.sql. Safe to run again.
 --
 -- The browser sends each finished match in order. The rules for being picked and
 -- dropped are applied here too, so nobody can just claim to be a Test player. They
@@ -43,6 +43,63 @@ alter table public.careers enable row level security;
 alter table public.career_innings enable row level security;
 revoke all on public.careers, public.career_innings from anon, authenticated;
 
+-- Whose career it is. Empty for one that never had a password.
+alter table public.careers add column if not exists player uuid references public.players (id);
+alter table public.careers add column if not exists retired boolean not null default false;
+create unique index if not exists careers_one_each on public.careers (player) where not retired;
+
+-- Passwords used to be kept with each career. Move them to the player, once.
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'careers' and column_name = 'pass') then
+    insert into public.players (name, pass, created_at)
+      select c.name, c.pass, c.created_at from public.careers c where c.pass is not null and not c.retired
+      on conflict do nothing;
+    update public.careers c set player = p.id from public.players p where c.pass is not null and p.pass = c.pass and lower(p.name) = lower(c.name);
+    if exists (select 1 from public.careers where pass is not null and player is null) then
+      raise exception 'A career did not get its player';
+    end if;
+    alter table public.careers drop column pass;
+  end if;
+end $$;
+
+create or replace function public.new_career(p_name text, p_country text) returns uuid
+language plpgsql set search_path = '' as $$
+declare
+  new_id uuid;
+begin
+  if p_country is null or p_country not in ('Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland',
+    'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe') then
+    raise exception 'Unknown country';
+  end if;
+  if (select count(*) from public.careers where created_at > now() - interval '1 minute') >= 30 then
+    raise exception 'Too many careers starting at once, try again in a minute';
+  end if;
+  insert into public.careers (name, country) values (p_name, p_country) returning id into new_id;
+  return new_id;
+end $$;
+revoke all on function public.new_career(text, text) from public, anon, authenticated;
+
+-- For whoever is logged in, one career at a time.
+create or replace function public.begin_career(p_player uuid, p_country text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.players;
+  new_id uuid;
+begin
+  select * into p from public.players where id = p_player for update;
+  if not found then
+    raise exception 'Log in again first';
+  end if;
+  if exists (select 1 from public.careers where player = p.id and not retired) then
+    raise exception 'You already have a career. Log out and in again to carry it on';
+  end if;
+  new_id := public.new_career(p.name, p_country);
+  update public.careers set player = p.id where id = new_id;
+  return new_id;
+end $$;
+
+-- Without a login. Only for careers begun before there were passwords.
 create or replace function public.start_career(p_name text, p_country text) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -52,14 +109,10 @@ begin
   if char_length(who) not between 1 and 16 then
     raise exception 'Names need 1 to 16 characters';
   end if;
-  if p_country is null or p_country not in ('Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland',
-    'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe') then
-    raise exception 'Unknown country';
+  if public.name_taken(who) then
+    raise exception 'That name is taken';
   end if;
-  if (select count(*) from public.careers where created_at > now() - interval '1 minute') >= 30 then
-    raise exception 'Too many careers starting at once, try again in a minute';
-  end if;
-  insert into public.careers (name, country) values (who, p_country) returning id into new_id;
+  new_id := public.new_career(who, p_country);
   return new_id;
 end $$;
 
@@ -211,9 +264,10 @@ begin
 end $$;
 
 -- One row per name: that player's best career. Highest level first, then most runs.
--- `levels` is the record at each level played, highest first.
+-- `levels` is the record at each level played, highest first. With a player and a league
+-- they are in, only the people in that league.
 drop function if exists public.career_board(int);
-create or replace function public.career_board(p_limit int default 10)
+create or replace function public.career_board(p_limit int default 10, p_player uuid default null, p_league uuid default null)
 returns table (place bigint, name text, country text, stage int, matches int, runs bigint, average numeric, best int, fifties bigint, hundreds bigint, levels json)
 language sql stable security definer set search_path = '' as $$
   with t as (
@@ -225,7 +279,7 @@ language sql stable security definer set search_path = '' as $$
       count(*) filter (where e.runs >= 100) as hundreds
     from public.careers c join public.career_innings i on i.career = c.id,
       lateral (values (i.runs, i.is_out), (i.runs2, i.is_out2)) e(runs, is_out)
-    where e.runs is not null
+    where e.runs is not null and (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
     group by c.id
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.stage desc, t.runs desc, t.created_at
@@ -248,14 +302,15 @@ language sql stable security definer set search_path = '' as $$
   limit least(greatest(p_limit, 1), 100)
 $$;
 
-revoke all on function public.start_career(text, text), public.career_board(int),
+revoke all on function public.start_career(text, text), public.career_board(int, uuid, uuid),
   public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) from public;
-grant execute on function public.start_career(text, text), public.career_board(int),
+grant execute on function public.start_career(text, text), public.career_board(int, uuid, uuid),
   public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) to anon, authenticated;
 
 -- The longest six each name has hit, at any level or in a career. `stage` is set for
 -- careers, `level` for high score innings.
-create or replace function public.longest_sixes(p_limit int default 10)
+drop function if exists public.longest_sixes(int);
+create or replace function public.longest_sixes(p_limit int default 10, p_player uuid default null, p_league uuid default null)
 returns table (place bigint, name text, metres numeric, level text, stage int)
 language sql stable security definer set search_path = '' as $$
   with hits as (
@@ -264,24 +319,27 @@ language sql stable security definer set search_path = '' as $$
     select c.name, i.longest, null, i.stage, c.created_at
     from public.career_innings i join public.careers c on c.id = i.career where i.longest is not null
   ), one as (
-    select distinct on (lower(h.name)) h.* from hits h order by lower(h.name), h.metres desc, h.created_at
+    select distinct on (lower(h.name)) h.* from hits h where (p_league is null or lower(h.name) in (select n.name from public.league_names(p_player, p_league) n))
+    order by lower(h.name), h.metres desc, h.created_at
   )
   select row_number() over (order by o.metres desc, o.created_at), o.name, o.metres, o.level, o.stage
   from one o
   order by 1
   limit least(greatest(p_limit, 1), 100)
 $$;
-revoke all on function public.longest_sixes(int) from public;
-grant execute on function public.longest_sixes(int) to anon, authenticated;
+revoke all on function public.longest_sixes(int, uuid, uuid) from public;
+grant execute on function public.longest_sixes(int, uuid, uuid) to anon, authenticated;
 
 -- Who has earned the most: match fees by level (`fee` in js/career.js) plus sponsors.
-create or replace function public.top_earners(p_limit int default 10)
+drop function if exists public.top_earners(int);
+create or replace function public.top_earners(p_limit int default 10, p_player uuid default null, p_league uuid default null)
 returns table (place bigint, name text, country text, stage int, matches int, earned bigint, sponsors bigint)
 language sql stable security definer set search_path = '' as $$
   with t as (
     select c.name, c.country, c.stage, c.matches, c.created_at,
       sum((array[50, 250, 2000, 15000])[i.stage + 1] + i.sponsors) as earned, sum(i.sponsors) as sponsors
     from public.careers c join public.career_innings i on i.career = c.id
+    where (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
     group by c.id
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.earned desc, t.created_at
@@ -291,55 +349,19 @@ language sql stable security definer set search_path = '' as $$
   order by 1
   limit least(greatest(p_limit, 1), 100)
 $$;
-revoke all on function public.top_earners(int) from public;
-grant execute on function public.top_earners(int) to anon, authenticated;
+revoke all on function public.top_earners(int, uuid, uuid) from public;
+grant execute on function public.top_earners(int, uuid, uuid) to anon, authenticated;
 
--- ---- passwords ------------------------------------------------------------------
--- A name and password open a career on any phone or computer. Only a scrambled
--- (bcrypt) copy of the password is kept, so nobody can read it back. To reset one for
--- someone: update public.careers set pass = null where id = '...', then have them set
--- a new one in a browser that still has the career, or set it here:
---   pass = extensions.crypt('new password', extensions.gen_salt('bf', 8))
-create schema if not exists extensions;
-create extension if not exists pgcrypto with schema extensions;
-
-alter table public.careers add column if not exists pass text;
-alter table public.careers add column if not exists retired boolean not null default false;
+-- ---- carrying a career on -------------------------------------------------------
 -- Sponsors signed: see js/sponsors.js. Only for show, so the rules aren't checked here.
 alter table public.careers add column if not exists deals jsonb not null default '[]'::jsonb;
 -- Bats left-handed.
 alter table public.careers add column if not exists left_handed boolean not null default false;
--- A name with a password belongs to one career.
-create unique index if not exists careers_login on public.careers (lower(name)) where pass is not null;
-
--- Wrong passwords, so guessing can be slowed down.
-create table if not exists public.career_misses (
-  name text not null,
-  at timestamptz not null default now()
-);
-create index if not exists career_misses_at on public.career_misses (at);
-alter table public.career_misses enable row level security;
-revoke all on public.career_misses from anon, authenticated;
-
-create or replace function public.career_name(p_name text) returns text
-language sql immutable set search_path = '' as $$
-  select trim(regexp_replace(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'), '\s+', ' ', 'g'))
-$$;
-
-create or replace function public.career_hash(p_password text) returns text
-language plpgsql volatile set search_path = '' as $$
-begin
-  if p_password is null or char_length(p_password) not between 6 and 40 then
-    raise exception 'Passwords need 6 to 40 characters';
-  end if;
-  return extensions.crypt(p_password, extensions.gen_salt('bf', 8));
-end $$;
-
 -- Everything a browser needs to carry a career on. The id is only given to someone who
--- has it already or knows the password.
+-- has it already or is logged in.
 create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'left', c.left_handed, 'stage', c.stage, 'since', c.since, 'log', coalesce((
+  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.player is not null, 'deals', c.deals, 'left', c.left_handed, 'stage', c.stage, 'since', c.since, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
       'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors, 'y', i.drawn,
       't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', case when i.is_out2 then 'out' else '' end, 'f', i.fours2, 'x', i.sixes2) end) order by i.match)
@@ -347,69 +369,63 @@ language sql stable security definer set search_path = '' as $$
   from public.careers c where c.id = p_career
 $$;
 
--- Start a career with a password.
-create or replace function public.open_career(p_name text, p_country text, p_password text) returns uuid
-language plpgsql security definer set search_path = '' as $$
-declare
-  who text := public.career_name(p_name);
-  scrambled text := public.career_hash(p_password);
-  new_id uuid;
-begin
-  perform pg_advisory_xact_lock(hashtext(lower(who)));
-  if exists (select 1 from public.careers c where lower(c.name) = lower(who) and not c.retired and (c.pass is not null or c.matches > 0)) then
-    raise exception 'That name already has a career. If it is yours, carry it on with your password. If not, pick another name';
-  end if;
-  new_id := public.start_career(who, p_country);
-  update public.careers set pass = scrambled where id = new_id;
-  return new_id;
-end $$;
+-- Who a career belongs to, for a browser that had it before there were logins.
+create or replace function public.career_player(p_career uuid) returns json
+language sql stable security definer set search_path = '' as $$
+  select public.my_player(c.player) from public.careers c where c.id = p_career and not c.retired and c.player is not null
+$$;
 
 -- Set or change the password, from a browser that already has the career.
 create or replace function public.set_career_password(p_career uuid, p_password text) returns boolean
 language plpgsql security definer set search_path = '' as $$
 declare
   c public.careers;
-  scrambled text := public.career_hash(p_password);
+  owner uuid;
 begin
-  select * into c from public.careers where id = p_career and not retired;
+  select * into c from public.careers where id = p_career and not retired for update;
   if not found then
     raise exception 'No such career';
   end if;
-  perform pg_advisory_xact_lock(hashtext(lower(c.name)));
-  if exists (select 1 from public.careers o where lower(o.name) = lower(c.name) and o.id <> c.id and o.pass is not null) then
-    raise exception 'Another career with this name already has a password';
+  if c.player is not null then
+    return public.set_password(c.player, p_password);
   end if;
-  update public.careers set pass = scrambled where id = c.id;
+  perform pg_advisory_xact_lock(hashtext(lower(c.name)));
+  if public.name_taken(c.name) then
+    raise exception 'Another player with this name already has a password';
+  end if;
+  insert into public.players (name, pass) values (c.name, public.career_hash(p_password)) returning id into owner;
+  update public.careers set player = owner where id = c.id;
   return true;
 end $$;
 
--- Name and password in, career out. A wrong guess is an answer, not an error: an
--- error would undo the note that a guess was made.
+-- The record stays on the leaderboard, and the player can start another.
+create or replace function public.retire_career(p_career uuid) returns boolean
+language sql security definer set search_path = '' as $$
+  update public.careers set retired = true where id = p_career returning true
+$$;
+
+-- For pages from before logins: a career and a password in one go.
+create or replace function public.open_career(p_name text, p_country text, p_password text) returns uuid
+language plpgsql security definer set search_path = '' as $$
+begin
+  return public.begin_career((public.sign_up(p_name, p_password) ->> 'id')::uuid, p_country);
+end $$;
 create or replace function public.join_career(p_name text, p_password text) returns json
 language plpgsql security definer set search_path = '' as $$
 declare
-  who text := lower(left(public.career_name(p_name), 16));
-  c public.careers;
+  got record;
+  mine uuid;
 begin
-  perform pg_advisory_xact_lock(hashtext(who));
-  delete from public.career_misses where at < now() - interval '1 day';
-  if (select count(*) from public.career_misses m where m.name = who and m.at > now() - interval '15 minutes') >= 10
-    or (select count(*) from public.career_misses m where m.at > now() - interval '1 minute') >= 60 then
-    return json_build_object('error', 'Too many wrong passwords. Try again in 15 minutes');
+  select * into got from public.check_password(p_name, p_password);
+  if got.player is null then
+    return json_build_object('error', got.problem);
   end if;
-  select * into c from public.careers where lower(name) = who and pass is not null;
-  if c.id is null or char_length(coalesce(p_password, '')) > 40 or c.pass <> extensions.crypt(coalesce(p_password, ''), c.pass) then
-    insert into public.career_misses (name) values (who);
-    return json_build_object('error', 'That name and password don''t match a career');
+  select id into mine from public.careers where player = got.player and not retired;
+  if mine is null then
+    return json_build_object('error', 'You have no career yet. Refresh the page and log in to start one');
   end if;
-  return json_build_object('career', public.load_career(c.id));
+  return json_build_object('career', public.load_career(mine));
 end $$;
-
--- The record stays on the leaderboard, and the name is free for a new career.
-create or replace function public.retire_career(p_career uuid) returns boolean
-language sql security definer set search_path = '' as $$
-  update public.careers set pass = null, retired = true where id = p_career returning true
-$$;
 
 create or replace function public.save_deals(p_career uuid, p_deals jsonb) returns boolean
 language plpgsql security definer set search_path = '' as $$
@@ -432,11 +448,10 @@ grant execute on function public.save_hand(uuid, boolean) to anon, authenticated
 revoke all on function public.save_deals(uuid, jsonb) from public;
 grant execute on function public.save_deals(uuid, jsonb) to anon, authenticated;
 
-revoke all on function public.career_name(text), public.career_hash(text) from public, anon, authenticated;
 revoke all on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),
-  public.join_career(text, text), public.retire_career(uuid) from public;
+  public.join_career(text, text), public.retire_career(uuid), public.career_player(uuid), public.begin_career(uuid, text) from public;
 grant execute on function public.load_career(uuid), public.open_career(text, text, text), public.set_career_password(uuid, text),
-  public.join_career(text, text), public.retire_career(uuid) to anon, authenticated;
+  public.join_career(text, text), public.retire_career(uuid), public.career_player(uuid), public.begin_career(uuid, text) to anon, authenticated;
 
 -- ---- player pages ---------------------------------------------------------------
 -- What a match history wants to show and nothing else depends on: who it was against,

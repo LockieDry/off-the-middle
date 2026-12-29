@@ -1,0 +1,391 @@
+// Logging in, and private leagues. One name and password covers high scores, careers and
+// leagues. The database rules are in supabase/players.sql.
+(function (root) {
+  const CK = (root.CK = root.CK || {});
+  const { $ } = CK;
+  const STORE = 'off-the-middle-player';
+  const OFFLINE = "Can't reach the database right now. Check your connection and try again.";
+  const why = (e) => (e.refused ? `${e.message}.` : OFFLINE);
+  const make = (tag, text, cls) => {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  };
+  const button = (text, go, cls = 'plain') => {
+    const b = make('button', text, cls);
+    b.type = 'button';
+    b.addEventListener('click', go);
+    return b;
+  };
+
+  CK.Players = class {
+    constructor(game) {
+      this.game = game;
+      this.me = null; // { id, name }
+      this.leagues = [];
+      this.open = null; // the league whose people are showing
+      try {
+        this.me = JSON.parse(localStorage.getItem(STORE) || 'null');
+      } catch (e) { /* storage blocked: log in each time */ }
+      if (this.me) this.leagues = this.me.leagues || [];
+      this.code = (new URLSearchParams(location.search).get('league') || '').slice(0, 12);
+
+      $('lNew').addEventListener('click', () => this.joining(false));
+      $('lHave').addEventListener('click', () => this.joining(true));
+      this.joining(false);
+      $('lName').value = game.opts.name;
+      $('loginForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.logIn();
+      });
+      $('inviteJoin').addEventListener('click', () => this.join(this.code, $('inviteNote')));
+      $('inviteNo').addEventListener('click', () => this.answered());
+      for (const [show, form] of [['newLeague', 'makeForm'], ['haveCode', 'codeForm']]) {
+        $(show).addEventListener('click', () => {
+          for (const f of ['makeForm', 'codeForm']) $(f).hidden = f !== form || !$(f).hidden;
+          if (!$(form).hidden) $(form).querySelector('input').focus();
+        });
+      }
+      $('makeForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.makeLeague();
+      });
+      $('codeForm').addEventListener('submit', (e) => {
+        e.preventDefault();
+        // People paste the whole link as often as the code.
+        const typed = $('codeIn').value.trim();
+        this.join((typed.match(/league=([^&\s]+)/i) || [0, typed])[1], $('leagueNote'));
+      });
+    }
+
+    // The league the leaderboard is showing, or null for everyone, which is only if you
+    // ask for it: league is '' then.
+    get league() {
+      const want = this.game.opts.league;
+      if (!this.me || want === '') return null;
+      return this.leagues.find((l) => l.id === want) || this.leagues[0] || null;
+    }
+
+    keep() {
+      try {
+        if (this.me) localStorage.setItem(STORE, JSON.stringify({ id: this.me.id, name: this.me.name, leagues: this.leagues }));
+        else localStorage.removeItem(STORE);
+      } catch (e) { /* storage blocked */ }
+    }
+
+    // What the database says about this player: { id, name, career, leagues }.
+    take(p) {
+      const had = this.leagues.map((l) => l.id);
+      this.me = { id: p.id, name: p.name };
+      this.leagues = p.leagues;
+      this.game.opts.name = p.name;
+      // Boards open on your own league, and on the newest one you join.
+      const news = p.leagues.filter((l) => !had.includes(l.id));
+      if (news.length) this.show(news[news.length - 1].id);
+      this.keep();
+      this.game.save();
+    }
+
+    show(id) {
+      this.game.opts.league = id;
+      this.game.save();
+      this.game.boardFor = null;
+    }
+
+    // Catch up with the database. Never holds the game up.
+    async start() {
+      const g = this.game;
+      try {
+        const p = this.me ? await CK.Scores.me(this.me.id) : g.career && g.career.id ? await CK.Scores.careerPlayer(g.career.id) : null;
+        if (p) {
+          this.take(p);
+          // A career begun on another device.
+          if (!g.career && p.career && g.phase === 'menu') await this.fetchCareer(p.career);
+        } else if (this.me) {
+          this.me = null;
+          this.leagues = [];
+          this.keep();
+        }
+      } catch (e) { /* offline: carry on with what this device remembers */ }
+      if (g.phase === 'menu') g.sync();
+      this.invite();
+    }
+
+    async refresh() {
+      const p = await CK.Scores.me(this.me.id);
+      if (p) this.take(p);
+      this.game.sync();
+    }
+
+    async fetchCareer(id) {
+      const saved = await CK.Scores.loadCareer(id);
+      if (!saved || this.game.career) return;
+      this.game.career = CK.Career.fromSaved(saved);
+      this.game.saveCareer();
+    }
+
+    // ---- logging in ---------------------------------------------------------------
+    joining(have) {
+      this.have = have;
+      for (const [id, on] of [['lNew', !have], ['lHave', have]]) {
+        $(id).classList.toggle('on', on);
+        $(id).setAttribute('aria-pressed', on);
+      }
+      $('lPass').autocomplete = have ? 'current-password' : 'new-password';
+      $('lGo').textContent = have ? 'Log in' : 'Sign up';
+      $('lHelp').textContent = have ? '' : 'At least 6 characters, and not one you use elsewhere. Your name goes on the leaderboard.';
+      $('lNote').textContent = '';
+    }
+
+    async logIn() {
+      const g = this.game;
+      const say = (text, id) => {
+        $('lNote').textContent = text;
+        if (id) $(id).focus();
+      };
+      const name = $('lName').value.trim().replace(/\s+/g, ' ');
+      const password = $('lPass').value;
+      if (!name) return say('Type a name first.', 'lName');
+      if (password.length < (this.have ? 1 : 6)) return say(this.have ? 'Type your password.' : 'Passwords need at least 6 characters.', 'lPass');
+      $('lGo').disabled = true;
+      say(this.have ? 'Logging in…' : 'Signing you up…');
+      try {
+        let p;
+        if (this.have) {
+          const got = await CK.Scores.logIn(name, password);
+          if (!got.player) return say(`${got.error}.`, 'lPass');
+          p = got.player;
+        } else p = await CK.Scores.signUp(name, password);
+        this.take(p);
+        if (p.career) await this.fetchCareer(p.career).catch(() => {}); // next time, then
+        $('lPass').value = '';
+        say('');
+        g.boardFor = null;
+        if (g.phase === 'summary') g.loggedIn();
+        else {
+          g.sync();
+          if (this.code && !$('invite').hidden) this.join(this.code, $('inviteNote'));
+        }
+      } catch (e) {
+        say(why(e));
+      } finally {
+        $('lGo').disabled = false;
+      }
+    }
+
+    logOut() {
+      this.me = null;
+      this.leagues = [];
+      this.open = null;
+      delete this.game.opts.league;
+      $('leagueNote').textContent = '';
+      this.keep();
+      this.joining(true);
+    }
+
+    // There is one login form. It goes wherever it is needed.
+    place() {
+      const g = this.game;
+      const at = g.phase === 'summary' ? 'sumLogin' : !$('invite').hidden ? 'inviteLogin' : g.inCareer ? 'careerLogin' : 'leagueLogin';
+      if ($('loginForm').parentNode !== $(at)) $(at).append($('loginForm'));
+      $('loginForm').hidden = !!this.me;
+    }
+
+    // ---- invitations --------------------------------------------------------------
+    link(l) {
+      const here = /^http/.test(location.protocol) ? location.origin + location.pathname : 'https://lockiedry.github.io/off-the-middle/';
+      return `${here}?league=${l.code}`;
+    }
+
+    // Someone followed a link to a league.
+    async invite() {
+      if (!this.code || this.asked) return;
+      const mine = this.me && this.leagues.find((l) => l.code === this.code.toUpperCase());
+      if (mine) { // in it already
+        this.show(mine.id);
+        $('boardFold').open = true;
+        this.answered();
+        return this.game.sync();
+      }
+      this.asked = true;
+      const say = (text) => {
+        $('invite').hidden = false;
+        $('inviteWhat').textContent = text;
+        this.place();
+      };
+      try {
+        const l = await CK.Scores.seeLeague(this.code);
+        if (!this.code) return;
+        if (!l) {
+          $('inviteJoin').hidden = true;
+          $('inviteNo').textContent = 'OK';
+          this.code = '';
+          say('That invitation has run out. Ask for a new link.');
+          $('loginForm').hidden = true;
+          return;
+        }
+        say(`You're invited to join ${l.name}, a private league with ${l.players} player${l.players === 1 ? '' : 's'}.`);
+      } catch (e) {
+        this.asked = false; // try again when there's a connection
+        return;
+      }
+      this.render();
+    }
+
+    answered() {
+      this.code = '';
+      $('invite').hidden = true;
+      // So a refresh doesn't ask again.
+      if (/[?&]league=/.test(location.search)) history.replaceState(null, '', location.pathname);
+      this.render();
+    }
+
+    // ---- leagues --------------------------------------------------------------------
+    // Do something to a league, then show how things stand.
+    async act(note, go, done) {
+      if (this.busy || !this.me) return false;
+      this.busy = true;
+      note.textContent = '';
+      try {
+        const got = await go();
+        if (got && got.error) {
+          note.textContent = `${got.error}.`;
+          return false;
+        }
+        await this.refresh();
+        note.textContent = done || '';
+        return got || true;
+      } catch (e) {
+        note.textContent = why(e);
+        return false;
+      } finally {
+        this.busy = false;
+      }
+    }
+
+    async join(code, note) {
+      if (!code) return (note.textContent = 'Type the code first.');
+      const got = await this.act(note, () => CK.Scores.joinLeague(this.me.id, code));
+      if (!got) return;
+      if (note === $('inviteNote')) this.answered();
+      this.show(got.league);
+      $('codeForm').hidden = true;
+      $('codeIn').value = '';
+      $('boardFold').open = true;
+      this.game.sync();
+      if (this.league) $('leagueNote').textContent = `You're in ${this.league.name}.`;
+    }
+
+    async makeLeague() {
+      const name = $('leagueName').value.trim();
+      if (!name) return ($('leagueNote').textContent = 'Give it a name first.');
+      if (await this.act($('leagueNote'), () => CK.Scores.makeLeague(this.me.id, name), `${name} is ready. Now invite your friends.`)) {
+        $('leagueName').value = '';
+        $('makeForm').hidden = true;
+      }
+    }
+
+    async share(l) {
+      const url = this.link(l);
+      const text = `Join ${l.name} on Sticky Wicket`;
+      const note = $('leagueNote');
+      if (navigator.share && this.game.input.touch) {
+        try {
+          return await navigator.share({ title: 'Sticky Wicket', text, url });
+        } catch (e) {
+          if (e.name === 'AbortError') return;
+        }
+      }
+      try {
+        await navigator.clipboard.writeText(`${text}: ${url}`);
+        note.textContent = 'Link copied. Paste it in your group chat.';
+      } catch (e) {
+        note.textContent = `Send this link: ${url}`;
+      }
+    }
+
+    // The leagues fold, the invitation and the switch above the leaderboards.
+    render() {
+      const g = this.game;
+      this.place();
+      $('inviteJoin').hidden = !this.me || !this.code;
+      $('leagueWhy').hidden = !!this.me;
+      $('leagueTools').hidden = !this.me;
+      $('leagueHint').textContent = this.leagues.length === 1 ? this.leagues[0].name : this.leagues.length ? String(this.leagues.length) : 'Play your friends';
+      $('leagueList').replaceChildren(...(this.me ? this.leagues : []).map((l) => this.row(l)));
+      for (const box of document.querySelectorAll('.scope')) {
+        box.hidden = !this.me || !this.leagues.length;
+        const small = !!box.closest('#menuBoard');
+        box.replaceChildren(...[...this.leagues, { id: '', name: 'Everyone' }].map((l) => {
+          const on = l.id === (this.league ? this.league.id : '');
+          const b = button(l.name, () => {
+            this.show(l.id);
+            this.render();
+            g.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10);
+          }, on ? 'on' : '');
+          b.setAttribute('aria-pressed', on);
+          return b;
+        }));
+      }
+    }
+
+    row(l) {
+      const li = make('li');
+      const open = this.open === l.id;
+      const top = make('div', '', 'top');
+      const more = button('', () => {
+        this.open = open ? null : l.id;
+        this.render();
+      }, 'name');
+      more.append(make('b', l.name), make('span', `${l.members.length} player${l.members.length === 1 ? '' : 's'}`));
+      more.setAttribute('aria-expanded', open);
+      top.append(more, button('Invite', () => this.share(l), 'invite'));
+      li.append(top);
+      if (!open) return li;
+      const note = $('leagueNote');
+      const people = make('ul');
+      for (const name of l.members) {
+        const p = make('li', name);
+        const mine = name.toLowerCase() === this.me.name.toLowerCase();
+        if (l.mine && !mine) p.append(this.twice('Remove', 'Sure?', () => this.act(note, () => CK.Scores.removeMember(this.me.id, l.id, name), `${name} is out of ${l.name}. The invite link has changed.`)));
+        people.append(p);
+      }
+      li.append(people, make('p', `Code ${l.code}`, 'note'));
+      if (l.mine) {
+        const form = make('form');
+        const box = make('input');
+        Object.assign(box, { type: 'text', maxLength: 24, value: l.name, autocomplete: 'off' });
+        box.setAttribute('aria-label', 'League name');
+        form.append(box, make('button', 'Rename'));
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          this.act(note, () => CK.Scores.renameLeague(this.me.id, l.id, box.value), 'Renamed.');
+        });
+        li.append(form);
+      }
+      li.append(this.twice(`Leave ${l.name}`, l.members.length > 1 ? 'Click again to leave' : 'Click again to close this league', () => this.act(note, () => CK.Scores.leaveLeague(this.me.id, l.id), `You've left ${l.name}.`), 'plain'));
+      return li;
+    }
+
+    // Two clicks, because it can't be undone from here.
+    twice(text, sure, go, cls = '') {
+      const b = button(text, () => {
+        if (b.dataset.sure) return go();
+        b.dataset.sure = 1;
+        b.textContent = sure;
+      }, cls);
+      return b;
+    }
+
+    // Who in the league isn't on this board yet.
+    missing(rows, key) {
+      const l = this.league;
+      if (!l || rows.length >= 50) return '';
+      const on = new Set(rows.map((r) => r.name.toLowerCase()));
+      const out = l.members.filter((n) => !on.has(n.toLowerCase()));
+      if (!out.length) return '';
+      return `${key === 'sixes' ? 'No six yet' : key === 'career' || key === 'money' ? 'Yet to finish a career match' : 'No score yet'}: ${out.join(', ')}.`;
+    }
+  };
+})(window);

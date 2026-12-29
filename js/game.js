@@ -178,7 +178,8 @@
           career: this.career ? '' : 'Start at the local club. Bat your way to Tests for your country.',
           nets: 'Practice. Nothing counts.',
         }[this.opts.mode];
-        if (this.boardFor !== this.boardKey) this.loadBoard($('menuBoard'), 5);
+        this.players.render();
+        if (this.boardFor !== this.boardAt) this.loadBoard($('menuBoard'), 5);
       };
       document.querySelectorAll('[data-opt]').forEach((el) =>
         el.addEventListener('click', () => {
@@ -210,10 +211,7 @@
       });
       $('again').addEventListener('click', () => this.start());
       $('updateBtn').addEventListener('click', () => this.update());
-      $('saveForm').addEventListener('submit', (e) => {
-        e.preventDefault();
-        this.saveScore();
-      });
+      $('saveBtn').addEventListener('click', () => this.saveScore());
       $('back').addEventListener('click', () => this.toMenu());
       $('bioBack').addEventListener('click', () => history.back());
       $('myBio').addEventListener('click', () => this.openPlayer(this.career.name));
@@ -222,23 +220,9 @@
         this.board = el.dataset.board;
         const small = !!el.closest('#menuBoard');
         this.boardFor = null;
-        this.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10, small ? '' : this.inCareer ? this.career.name : this.opts.name);
+        this.loadBoard(small ? $('menuBoard') : $('sumBoard'), small ? 5 : 10);
       }));
       $('cCountry').append(...['', ...CK.Career.COUNTRIES].map((x) => new Option(x || 'Choose one', x)));
-      $('cName').value = this.opts.name;
-      const joining = (on) => {
-        this.joining = on;
-        for (const [id, me] of [['cNew', !on], ['cJoin', on]]) {
-          $(id).classList.toggle('on', me);
-          $(id).setAttribute('aria-pressed', me);
-        }
-        $('countryRow').hidden = $('handRow').hidden = on;
-        $('cPass').autocomplete = on ? 'current-password' : 'new-password';
-        $('cGo').textContent = on ? 'Carry on my career' : 'Start my career';
-        $('cHelp').textContent = on ? '' : 'Opens your career on any device. At least 6 characters, and not one you use elsewhere.';
-        $('cNote').textContent = '';
-      };
-      joining(false);
       const press = (ids, k) => ids.forEach((id, i) => {
         $(id).classList.toggle('on', i === k);
         $(id).setAttribute('aria-pressed', i === k);
@@ -253,11 +237,9 @@
       $('cLeft').addEventListener('click', () => newHand(true));
       $('myRight').addEventListener('click', () => this.setHand(false));
       $('myLeft').addEventListener('click', () => this.setHand(true));
-      $('cNew').addEventListener('click', () => joining(false));
-      $('cJoin').addEventListener('click', () => joining(true));
       $('newCareer').addEventListener('submit', (e) => {
         e.preventDefault();
-        this.openCareer();
+        this.beginCareer();
       });
       $('passForm').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -279,20 +261,22 @@
       const putAway = () => {
         this.career = null;
         this.saveCareer();
-        joining(false);
         sync();
       };
-      twice('leave', () => (this.career.live ? 'The match you are in will be lost. Click again to leave' : 'You can come back with your name and password. Click again to leave'), async () => {
+      twice('leave', () => (this.career && this.career.live ? 'The match you are in will be lost. Click again to log out' : 'Click again to log out'), async () => {
         const c = this.career;
-        await this.sendCareer();
-        if (c !== this.career) return;
-        if (c.sent < c.log.length) {
-          this.showCareer();
-          $('passNote').textContent = 'Your last matches haven\'t been saved online yet. Check your connection and try again.';
-          return;
+        if (c) {
+          await this.sendCareer();
+          if (c !== this.career) return;
+          if (c.sent < c.log.length) {
+            this.showCareer();
+            $('passNote').textContent = 'Your last matches haven\'t been saved online yet. Check your connection and try again.';
+            return;
+          }
         }
+        this.players.logOut();
+        this.boardFor = null;
         putAway();
-        joining(true);
       });
       twice('retire', () => `Really end ${this.career.name}'s career for good? Click again to retire`, async () => {
         const c = this.career;
@@ -311,12 +295,14 @@
         if (c === this.career) putAway();
       });
       this.sync = sync;
+      this.players = new CK.Players(this);
       // With room to spare, or before a first go on a phone, show more from the start.
       const wide = matchMedia('(min-width: 761px)').matches;
       $('boardFold').open = wide;
       $('howFold').open = wide || !(this.opts.taught || this.career);
       this.applyOpts();
       sync();
+      this.players.start();
     }
 
     // ---- career ---------------------------------------------------------------
@@ -338,37 +324,24 @@
       Promise.resolve(this.sending).then(() => c === this.career && this.sendCareer());
     }
 
-    // Start a career, or carry one on, with a name and password.
-    async openCareer() {
-      const say = (text, id) => {
-        $('cNote').textContent = text;
-        if (id) $(id).focus();
-      };
-      const name = $('cName').value.trim().replace(/\s+/g, ' ');
+    // Start a career for whoever is logged in.
+    async beginCareer() {
+      const say = (text) => ($('cNote').textContent = text);
+      const me = this.players.me;
       const country = $('cCountry').value;
-      const password = $('cPass').value;
-      const join = this.joining;
-      if (!name) return say('Type a name first.', 'cName');
-      if (!join && !country) return say('Choose a country first.', 'cCountry');
-      if (password.length < (join ? 1 : 6)) return say(join ? 'Type your password.' : 'Passwords need at least 6 characters.', 'cPass');
+      if (!me || this.career) return;
+      if (!country) {
+        say('Choose a country first.');
+        return $('cCountry').focus();
+      }
       $('cGo').disabled = true;
-      say(join ? 'Finding your career…' : 'Starting your career…');
+      say('Starting your career…');
       try {
-        let c;
-        if (join) {
-          const got = await CK.Scores.joinCareer(name, password);
-          if (!got.career) return say(got.error, 'cPass');
-          c = CK.Career.fromSaved(got.career);
-        } else {
-          c = CK.Career.create(name, country, this.newLeft);
-          c.id = await CK.Scores.openCareer(name, country, password);
-          c.pass = true;
-        }
+        const c = CK.Career.create(me.name, country, this.newLeft);
+        c.id = await CK.Scores.beginCareer(me.id, country);
+        c.pass = true;
         this.career = c;
-        this.opts.name = c.name;
-        this.save();
         this.saveCareer();
-        $('cPass').value = '';
         say('');
         this.boardFor = null;
         this.sync();
@@ -390,15 +363,20 @@
       $('passBtn').disabled = true;
       note.textContent = 'Saving…';
       try {
-        await this.sendCareer();
-        if (!c.id) throw new Error('offline');
-        await CK.Scores.setPassword(c.id, password);
-        c.pass = true;
-        if (c !== this.career) return;
+        const me = this.players.me;
+        if (me) await CK.Scores.setPassword(me.id, password);
+        else { // a career from before logins
+          await this.sendCareer();
+          if (!c.id) throw new Error('offline');
+          await CK.Scores.careerPassword(c.id, password);
+          c.pass = true;
+          if (c !== this.career) return;
+          this.saveCareer();
+          await this.players.start();
+        }
         this.changing = false;
-        this.saveCareer();
         this.showCareer();
-        note.textContent = `Saved. Open your career anywhere with the name ${c.name} and your password.`;
+        note.textContent = `Saved. Log in anywhere as ${this.opts.name || c.name} with your password.`;
       } catch (e) {
         note.textContent = e.refused ? `${e.message}.` : "Can't reach the database right now. Check your connection and try again.";
       } finally {
@@ -431,7 +409,7 @@
         if (together) {
           const changed = CK.Career.merge(c, saved);
           keep();
-          if (c === this.career && this.phase === 'menu' && (changed || $('passForm').hidden !== (c.pass && !this.changing))) this.showCareer();
+          if (c === this.career && this.phase === 'menu' && changed) this.showCareer();
         }
         // Out of step and mid-innings: wait until the innings is over.
         if (saved && saved.log.length > c.sent) return;
@@ -489,18 +467,24 @@
       this.sure = null;
       this.face();
       $('careerBox').hidden = !on;
-      $('newCareer').hidden = !!c;
+      const me = this.players.me;
+      $('careerLogin').hidden = !!c;
+      $('newCareer').hidden = !!c || !me;
       $('myCareer').hidden = !c;
       $('retire').textContent = 'Retire and start a new career';
-      $('leave').textContent = 'Leave this career on this device';
+      $('leave').textContent = 'Log out';
       $('changePass').textContent = this.changing ? 'Keep my password' : 'Change password';
-      for (const id of ['sponsorFold', 'wtcFold', 'statsFold', 'accountFold']) $(id).hidden = !on || !c;
-      $('login').hidden = !c || !c.pass;
+      for (const id of ['sponsorFold', 'wtcFold', 'statsFold']) $(id).hidden = !on || !c;
+      $('accountFold').hidden = !me && !(on && c);
+      $('accountHint').textContent = me ? me.name : 'Set a password';
+      $('accountHint').className = me ? '' : 'new';
+      $('retire').hidden = !on || !c;
+      $('login').hidden = !me;
       $('passNote').textContent = '';
       $('newPass').value = '';
-      $('passForm').hidden = !c || (c.pass && !this.changing);
-      $('passUser').value = c ? c.name : '';
-      $('passWhy').textContent = this.changing ? 'New password, at least 6 characters' : 'Set a password to open this career on any device. At least 6 characters, and not one you use elsewhere.';
+      $('passForm').hidden = me ? !this.changing : !c;
+      $('passUser').value = me ? me.name : c ? c.name : '';
+      $('passWhy').textContent = this.changing ? 'New password, at least 6 characters' : 'Set a password to play on any device and join leagues. At least 6 characters, and not one you use elsewhere.';
       $('play').hidden = on && (!c || !!c.done);
       $('myHandRow').hidden = !on || !c;
       $('play').textContent = !on ? 'Go out to bat' : c && c.live ? (c.live.wait ? 'Start your second innings' : `Carry on batting, ${c.live.runs} not out`) : 'Play the next match';
@@ -513,8 +497,6 @@
       $('sponsorFold').hidden = $('menuSponsors').hidden;
       $('sponsorHint').textContent = offer ? 'New offer' : `${stuck} on your bat`;
       $('sponsorHint').className = offer ? 'new' : '';
-      $('accountHint').textContent = c.pass ? '' : 'Set a password';
-      $('accountHint').className = c.pass ? '' : 'new';
       $('cStage').textContent = c.name;
       $('cSide').textContent = `Age ${C.age(c)}, ${c.done ? 'not selected' : c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`}`;
       const T = CK.TestMatch;
@@ -746,13 +728,18 @@
       this.screen('summary');
       this.offerUpdate();
       this.boardFor = null;
-      const show = () => this.phase === 'summary' && this.inCareer && this.loadBoard($('sumBoard'), 10, c.name);
+      const show = () => this.phase === 'summary' && this.inCareer && this.loadBoard($('sumBoard'), 10);
       this.sendCareer().then(show);
     }
 
     // ---- leaderboards ---------------------------------------------------------
+    // Careers first in a league: that's what everyone is playing for.
     get boardKey() {
-      return this.board === 'sixes' ? 'sixes' : this.board === 'money' && this.inCareer ? 'money' : this.inCareer ? 'career' : this.opts.level;
+      const b = this.board || (this.inCareer || this.players.league ? 'career' : 'score');
+      return b === 'score' ? this.opts.level : b;
+    }
+    get boardAt() {
+      return `${this.boardKey} ${this.players.league ? this.players.league.id : ''}`;
     }
 
     // Batting averages the way scorecard sites set them out: a row for each level played.
@@ -773,30 +760,32 @@
       return table;
     }
 
-    async loadBoard(box, n, mine) {
+    async loadBoard(box, n) {
       const key = this.boardKey;
+      const at = this.boardAt;
+      const league = this.players.league;
+      const who = league && { player: this.players.me.id, league: league.id };
+      const mine = this.players.me ? this.players.me.name : this.inCareer ? this.career && this.career.name : this.opts.name;
+      if (league) n = 50; // the whole league
       const rich = key === 'money';
       const career = key === 'career';
       const small = box === $('menuBoard');
-      if (small) this.boardFor = key;
+      if (small) this.boardFor = at;
       const sixes = key === 'sixes';
-      if (!mine) mine = this.inCareer ? this.career && this.career.name : sixes && this.opts.name;
       box.querySelectorAll('[data-board]').forEach((el) => {
-        const on = el.dataset.board === (sixes ? 'sixes' : rich ? 'money' : 'runs');
-        if (el.dataset.board === 'money') el.hidden = !this.inCareer;
+        const on = el.dataset.board === (sixes || rich || career ? key : 'score');
         el.classList.toggle('on', on);
         el.setAttribute('aria-pressed', on);
-        if (el.dataset.board === 'runs') el.textContent = this.inCareer ? 'Careers' : 'Runs';
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'Leaderboard' : `${this.level.name} leaderboard`;
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'Careers' : `Best scores at ${CK.LEVELS[key].name} level`;
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
-        const rows = await (rich ? CK.Scores.earnings(n) : sixes ? CK.Scores.sixes(n) : career ? CK.Scores.careers(n) : CK.Scores.top(key, n));
-        if (key !== this.boardKey) return;
-        note.textContent = rows.length ? '' : 'Nobody yet. You could be first.';
+        const rows = await (rich ? CK.Scores.earnings(n, who) : sixes ? CK.Scores.sixes(n, who) : career ? CK.Scores.careers(n, who) : CK.Scores.top(key, n, who));
+        if (at !== this.boardAt) return;
+        note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
         if (small) $('boardHint').textContent = rows.length ? `${rows[0].name} leads` : '';
         const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
@@ -829,7 +818,7 @@
           return li;
         }));
       } catch (e) {
-        if (key !== this.boardKey) return;
+        if (at !== this.boardAt) return;
         note.textContent = "Can't reach the leaderboard right now.";
         if (small) this.boardFor = null; // try again next time
       }
@@ -901,34 +890,42 @@
       CK.Update.go();
     }
 
+    // Whoever is logged in has it saved for them. Anyone else is asked to.
     async saveScore() {
-      const name = $('who').value.trim().replace(/\s+/g, ' ');
+      const me = this.players.me;
       const note = $('saveNote');
-      if (!name) {
-        note.textContent = 'Type a name first.';
-        return $('who').focus();
-      }
       const n = this.inn;
-      this.opts.name = name;
-      this.save();
+      this.players.place();
+      $('saveWhy').hidden = !!me;
+      $('saveBtn').hidden = !me;
+      if (!me) return;
       $('saveBtn').disabled = true;
       note.textContent = 'Saving…';
       try {
         const id = await n.attempt;
         if (!id) throw Object.assign(new Error('This innings started without a connection, so it can\'t go on the leaderboard.'), { refused: true });
-        const place = await CK.Scores.save(id, name, n);
+        const place = await CK.Scores.save(id, me, n);
         if (n !== this.inn || this.phase !== 'summary') return;
         $('saveForm').hidden = true;
         if (this.warned) this.offerUpdate();
-        note.textContent = place ? `Saved. ${name} is number ${place} on the ${this.level.name} leaderboard.` : 'Saved.';
-        this.boardFor = null;
-        this.board = 'runs';
-        this.loadBoard($('sumBoard'), 10, name);
+        const best = place && n.runs >= (this.opts.top[this.opts.level] || 0);
+        note.textContent = best ? `Saved. ${me.name} is number ${place} of everyone at ${this.level.name} level.` : 'Saved.';
       } catch (e) {
         if (n !== this.inn || this.phase !== 'summary') return;
         note.textContent = e.refused ? e.message : "Couldn't reach the leaderboard. Check your connection and try again.";
+        $('saveForm').hidden = false;
         $('saveBtn').disabled = false;
       }
+      this.boardFor = null;
+      this.board = 'score';
+      this.players.render();
+      this.loadBoard($('sumBoard'), 10);
+    }
+
+    // Logged in from the end of an innings.
+    loggedIn() {
+      this.players.render();
+      this.saveScore();
     }
 
     applyOpts() {
@@ -1026,7 +1023,7 @@
       this.input.lock();
       this.screen(null);
       this.paused = false;
-      this.board = 'runs';
+      this.board = null;
       this.bat = new CK.Bat(this.level);
       this.bat.rnd = this.rnd;
       this.traces = [];
@@ -1763,14 +1760,16 @@
       $('sumNote').textContent = `${short ? `Off ${n.balls} ball${n.balls === 1 ? '' : 's'}` : `${Math.floor(n.balls / 6)}.${n.balls % 6} overs`} at ${this.level.name} level, with ${n.fours} four${n.fours === 1 ? '' : 's'} and ${n.sixes} six${n.sixes === 1 ? '' : 'es'}${n.longest ? `, the longest ${n.longest.toFixed(1)} m` : ''}.${mine}`;
       $('sumTable').hidden = short;
       $('sumCard').innerHTML = short ? '' : n.bats.map((b, i) => (b.balls || b.out || i === n.other || i === n.striker ? `<tr><td>${b.name}</td><td>${b.out || 'not out'}</td><td>${b.runs}</td><td>${b.balls}</td></tr>` : '')).join('');
-      $('saveForm').hidden = false;
+      // Nothing to save without a ball faced.
+      $('saveForm').hidden = !!this.players.me || !n.balls;
       $('saveNote').textContent = '';
-      $('saveBtn').disabled = false;
-      $('who').value = this.opts.name;
       this.screen('summary');
       this.offerUpdate();
-      this.loadBoard($('sumBoard'), 10, this.opts.name);
-      $('who').focus();
+      this.board = 'score';
+      this.boardFor = null;
+      this.players.render();
+      if (n.balls) this.saveScore();
+      if (!this.players.me || !n.balls) this.loadBoard($('sumBoard'), 10);
     }
 
     refresh() {

@@ -129,14 +129,13 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .leaders li.me { background: var(--willow); color: var(--board); }
 .leaders li.me .at, .leaders li.me .off { color: inherit; }
 .leaders .note:empty, #saveNote:empty { display: none; }
-#saveForm label { font-size: 15px; color: var(--dim); }
-#saveForm div { display: flex; gap: 8px; margin-top: 5px; }
-#who { flex: 1; min-width: 0; font: inherit; font-size: 18px; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 8px 12px; }
-#saveForm .go { width: auto; margin: 0; padding: 8px 18px; font-size: 17px; }
+#saveWhy { margin: 0 0 4px; }
+#saveForm > .go { margin: 0 0 10px; }
 #saveBtn:disabled { opacity: .6; cursor: default; }
 #sumTable { margin-top: 14px; }
-#newCareer { margin-top: 14px; }
-#cName, #cCountry, #cPass, #newPass { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+#newCareer, #loginForm { margin-top: 14px; }
+#loginForm .go { margin-top: 12px; }
+#lName, #cCountry, #lPass, #newPass, #leagueFold input { width: 210px; font: inherit; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
 #cHead { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-top: 16px; }
 #cStage { font-size: 22px; }
 #cSide { color: var(--dim); font-size: 15px; }
@@ -170,6 +169,31 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .fold .sponsors h2, .fold .leaders h2 { display: none; }
 .fold table { width: calc(100% - 24px); }
 .fold .set:last-child { padding-bottom: 14px; }
+/* An invitation to a league, before anything else on the menu. */
+#invite { margin: 0 0 20px; padding: 14px 16px; background: var(--board-2); border-radius: 4px; }
+#invite p { margin: 0; }
+#inviteWhat { font-size: 18px; line-height: 1.35; }
+#invite .go { margin-top: 12px; }
+/* Leagues: one line each, and who's in it when tapped. */
+#leagueList { list-style: none; margin-top: 0; margin-bottom: 0; padding: 0; }
+#leagueList > li { padding: 4px 0; }
+#leagueList .top { display: flex; gap: 8px; }
+#leagueList .name { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; }
+#leagueList .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#leagueList .name span { flex: none; font-size: 14px; color: var(--dim); }
+#leagueList .invite { background: var(--red); font-weight: 600; }
+#leagueList ul { list-style: none; margin: 6px 0; padding: 0; }
+#leagueList ul li { display: flex; justify-content: space-between; align-items: center; min-height: 36px; padding: 0 4px 0 12px; }
+#leagueList ul li:nth-child(odd) { background: rgba(240, 233, 210, .05); }
+#leagueList ul button { background: none; color: var(--dim); font-size: 14px; }
+#leagueList .note { margin: 6px 0; }
+#leagueTools .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; padding-bottom: 12px; }
+#leagueFold form:not(#loginForm) { display: flex; gap: 8px; margin: 0 0 10px; }
+#leagueFold #loginForm { padding-bottom: 14px; }
+#leagueFold form:not(#loginForm) input { flex: 1; width: 0; min-width: 0; font-size: 16px; }
+.scope { display: flex; gap: 5px; margin: 0 0 6px; overflow-x: auto; }
+.scope button { flex: none; font-size: 15px; background: none; border-color: transparent; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); }
+.scope button.on { color: var(--willow); border-bottom-color: var(--willow); font-weight: 600; }
 .sponsors { margin: 14px 0; font-size: 15px; }
 .sponsors[hidden] { display: none; }
 .sponsors h2 { margin: 0 0 6px; }
@@ -187,7 +211,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #passForm div { display: flex; gap: 8px; margin-top: 8px; }
 #passForm input { flex: 1; min-width: 0; font-size: 16px; }
 #passForm button { background: var(--red); min-height: 40px; }
-#passNote:empty, #cNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
+#passNote:empty, #cNote:empty, #lNote:empty, #lHelp:empty, #leagueNote:empty, #inviteNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
 #cMoney, #sumPay { margin-top: 10px; margin-bottom: 0; font-size: 15px; }
 #cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }
 #cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }

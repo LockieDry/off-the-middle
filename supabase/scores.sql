@@ -1,4 +1,4 @@
--- High scores for Sticky Wicket. Safe to run again.
+-- High scores for Sticky Wicket. Run after players.sql. Safe to run again.
 --
 -- The browser can only call the three functions at the bottom; it can't touch the
 -- tables. An attempt is opened when an innings starts, so a score has to be
@@ -43,14 +43,16 @@ begin
   return new_id;
 end $$;
 
--- One row per name: that player's best at the level. Ties go to fewer balls.
-create or replace function public.leaderboard(p_level text, p_limit int default 10)
+-- One row per name: that player's best at the level. Ties go to fewer balls. With a
+-- player and a league they are in, only the people in that league.
+drop function if exists public.leaderboard(text, int);
+create or replace function public.leaderboard(p_level text, p_limit int default 10, p_player uuid default null, p_league uuid default null)
 returns table (place bigint, name text, runs int, balls int, fours int, sixes int, made_at timestamptz)
 language sql stable security definer set search_path = '' as $$
   with best as (
     select distinct on (lower(s.name)) s.*
     from public.scores s
-    where s.level = p_level
+    where s.level = p_level and (p_league is null or lower(s.name) in (select n.name from public.league_names(p_player, p_league) n))
     order by lower(s.name), s.runs desc, s.balls, s.created_at
   )
   select row_number() over (order by b.runs desc, b.balls, b.created_at), b.name, b.runs, b.balls, b.fours, b.sixes, b.created_at
@@ -65,15 +67,27 @@ language sql immutable set search_path = '' as $$
   select case when p_sixes > 0 and p_longest between 40 and 130 then round(p_longest, 1) end
 $$;
 
+-- A score goes to whoever is logged in. Pages from before logins send only a name,
+-- which still works if nobody has that name.
 drop function if exists public.submit_score(uuid, text, int, int, int, int, int);
+drop function if exists public.submit_score(uuid, text, int, int, int, int, int, numeric);
 create or replace function public.submit_score(
-  p_attempt uuid, p_name text, p_runs int, p_balls int, p_wickets int, p_fours int, p_sixes int, p_longest numeric default null
+  p_attempt uuid, p_name text, p_runs int, p_balls int, p_wickets int, p_fours int, p_sixes int, p_longest numeric default null,
+  p_player uuid default null
 ) returns bigint
 language plpgsql security definer set search_path = '' as $$
 declare
   a public.attempts;
   who text := trim(regexp_replace(regexp_replace(coalesce(p_name, ''), '[[:cntrl:]]', '', 'g'), '\s+', ' ', 'g'));
 begin
+  if p_player is not null then
+    select p.name into who from public.players p where p.id = p_player;
+    if not found then
+      raise exception 'Log in again first';
+    end if;
+  elsif public.name_taken(who) then
+    raise exception 'That name has a password. Save this under another name, then refresh the page to log in';
+  end if;
   if char_length(who) not between 1 and 16 then
     raise exception 'Names need 1 to 16 characters';
   end if;
@@ -100,8 +114,8 @@ begin
   return (select l.place from public.leaderboard(a.level, 100) l where lower(l.name) = lower(who));
 end $$;
 
-revoke all on function public.start_attempt(text), public.leaderboard(text, int),
-  public.submit_score(uuid, text, int, int, int, int, int, numeric) from public;
+revoke all on function public.start_attempt(text), public.leaderboard(text, int, uuid, uuid),
+  public.submit_score(uuid, text, int, int, int, int, int, numeric, uuid) from public;
 revoke all on function public.six_length(numeric, int) from public, anon, authenticated;
-grant execute on function public.start_attempt(text), public.leaderboard(text, int),
-  public.submit_score(uuid, text, int, int, int, int, int, numeric) to anon, authenticated;
+grant execute on function public.start_attempt(text), public.leaderboard(text, int, uuid, uuid),
+  public.submit_score(uuid, text, int, int, int, int, int, numeric, uuid) to anon, authenticated;
