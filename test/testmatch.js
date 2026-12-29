@@ -70,7 +70,7 @@ for (const who in WHO) {
     else if (/tied/.test(m.end.text)) check('tied', us === them && i.length === 4, m);
     else check('drawn', m.end.drawn && m.gone >= T.full(m) - 12, m);
     const e = C.finish(c, rnd);
-    check('logged', !c.live && c.log.length === 1 && e.fee === (stage === 3 ? 15000 : 2000) && C.stats(c.log).runs === m.my.reduce((a, x) => a + x.r, 0) && (e.move || C.form(c).length === m.my.length));
+    check('logged', !c.live && c.log.length === 1 && e.fee === (stage === 3 ? 15000 : 2000) && C.stats(c.log).runs === m.my.reduce((a, x) => a + x.r, 0) && (e.move || C.form(c).inns.length <= m.my.length));
     end[m.end.drawn ? 'drawn' : m.end.won ? 'won' : /tied/.test(m.end.text) ? 'tied' : 'lost']++;
     end.innings += /an innings/.test(m.end.text);
     end.follow += !!m.follow;

@@ -64,6 +64,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | How a contact becomes a shot | `contact()` in `js/batting.js` |
 | Bounce, swing, seam, drag | `js/physics.js` |
 | Career levels, selection and match length | `STAGES` in `js/career.js`, and the same numbers in `supabase/careers.sql` |
+| Low not outs, which never count against you | `low()` in `js/career.js`, and `save_match` and `career_spot` in `supabase/careers.sql` |
 | Batting order: how form moves you up from No. 5 or down, and keeps you from being dropped | `order()` and `safe()` in `js/career.js`, `up` and `down` in `STAGES`, and `career_spot` in `supabase/careers.sql` |
 | Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
 | Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |

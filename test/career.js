@@ -87,6 +87,30 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   // [where you bat, where you are dropped from, Tests it takes]
   for (const [good, want] of [[0, '5,6,3'], [2, '4,5,3'], [4, '3,5,5'], [6, '2,5,7']]) if (fall(good) !== want) throw new Error(`falling after ${good} good Tests: ${fall(good)}, not ${want}`);
 }
+// A low score doesn't count against you if you were not out.
+{
+  const check = (what, ok) => {
+    if (!ok) throw new Error(`not outs: ${what}`);
+  };
+  const inn = (r, o = 'b', s = 1) => ({ s, r, b: 40, o, f: 0, x: 0, w: false });
+  const go = (list) => {
+    const c = Object.assign(C.create('x', 'India'), { stage: 1 });
+    let move = 0;
+    for (const i of list) {
+      c.log.push(i);
+      move = C.review(c);
+    }
+    return { c, move, spot: C.order(c) };
+  };
+  check('out cheaply five times, dropped', go([4, 4, 4, 4, 4].map((r) => inn(r))).move === -1);
+  const saved = go([4, 4, 4, 4].map((r) => inn(r)).concat(inn(4, '')));
+  check('not if you were not out in one', saved.move === 0 && saved.c.stage === 1);
+  check('nor down the order', go([4, 4, 4].map((r) => inn(r)).concat(inn(3, ''))).spot === 5 && go([4, 4, 4, 4].map((r) => inn(r))).spot === 6);
+  check('nor in the way of going up', go([23, 23, 23, 23, 2, 23].map((r, k) => inn(r, k === 4 ? '' : 'b'))).move === 1 && go([22, 22, 22, 2, 22].map((r, k) => inn(r, k === 3 ? '' : 'b'))).spot === 4);
+  check('a good not out counts', go([60, 60].map((r) => inn(r, ''))).move === 1);
+  const five = C.form({ log: [30, 25, 28, 21].map((r) => inn(r)).concat(inn(6, ''), inn(5, '')), since: 0, stage: 1 });
+  check('low ones still help if there is nothing better', five.runs === 104 && five.spared && C.form({ log: [inn(30), inn(6, '')], since: 0, stage: 1 }).runs === 36);
+}
 // A career saved under older rules keeps the levels it had, and goes on from there.
 {
   const log = [[0, 95], [1, 3], [1, 4], [0, 40]].map(([s, r]) => ({ s, r, b: 40, o: 'out', f: 0, x: 0, w: false }));

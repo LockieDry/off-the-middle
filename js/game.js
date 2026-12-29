@@ -462,8 +462,7 @@
       const C = CK.Career;
       const c = this.career;
       const st = C.want(c);
-      const form = C.form(c);
-      const sum = form.reduce((a, b) => a + b, 0);
+      const { inns: form, runs: sum, spared } = C.form(c);
       const make = (tag, cls, ...kids) => {
         const el = document.createElement(tag);
         el.className = cls;
@@ -476,9 +475,10 @@
       const bar = make('div', 'bar', make('i', ''));
       bar.firstChild.style.width = `${top ? 0 : clamp((100 * sum) / st.need, 0, 100)}%`;
       bar.hidden = top;
-      const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : String(form[i]))));
-      last.setAttribute('aria-label', 'Your last five innings');
+      const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : `${form[i].r}${form[i].o ? '' : '*'}`)));
+      last.setAttribute('aria-label', spared ? 'The last five innings that count' : 'Your last five innings');
       box.replaceChildren(goal, bar, last, make('p', 'order', C.orderNote(c)));
+      if (spared) last.after(make('p', 'order', `Not outs under ${C.STAGES[c.stage].up} are left out when they\'d count against you.`));
       if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', C.safe(c) ? 'You won\'t be dropped from this high in the order, but low scores move you down it' : `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
     }
 

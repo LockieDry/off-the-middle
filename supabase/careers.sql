@@ -83,33 +83,46 @@ declare
   spot int := 5;
   was int;
   seen int[] := '{}';
+  kept int[] := '{}'; -- without low not outs, which never count against you
+  par int;
   total int;
   more numeric;
 begin
-  for m in select i.match, i.stage, i.runs, i.runs2 from public.career_innings i where i.career = p_career and i.match < p_match order by i.match loop
+  for m in select i.match, i.stage, i.runs, i.is_out, i.runs2, i.is_out2 from public.career_innings i where i.career = p_career and i.match < p_match order by i.match loop
     if m.stage is distinct from was then
       seen := '{}';
+      kept := '{}';
       spot := 5;
     end if;
     was := m.stage;
+    par := (array[16, 20, 25, 30])[m.stage + 1];
     seen := seen || m.runs;
+    if m.is_out or m.runs >= par then
+      kept := kept || m.runs;
+    end if;
     if m.runs2 is not null then
       seen := seen || m.runs2;
+      if m.is_out2 or m.runs2 >= par then
+        kept := kept || m.runs2;
+      end if;
     end if;
     seen := seen[greatest(1, cardinality(seen) - 3):];
+    kept := kept[greatest(1, cardinality(kept) - 3):];
     if cardinality(seen) = 4 then
       -- Over four innings, so four times the runs an innings in STAGES. Ten more runs from
       -- five innings for each year from 35 is eight from four.
       more := 8 * greatest(0, 17 + m.match / 10 - 34);
-      total := seen[1] + seen[2] + seen[3] + seen[4];
-      if total >= 4 * (array[16, 20, 25, 30])[m.stage + 1] + more then
+      total := greatest((select sum(x) from unnest(seen) x), (select sum(x) from unnest(kept) x));
+      if total >= 4 * par + more then
         if spot > 2 then
           spot := spot - 1;
           seen := '{}';
+          kept := '{}';
         end if;
-      elsif total < 4 * (array[6, 9, 12, 14])[m.stage + 1] + more and spot < 6 then
+      elsif cardinality(kept) = 4 and total < 4 * (array[6, 9, 12, 14])[m.stage + 1] + more and spot < 6 then
         spot := spot + 1;
         seen := '{}';
+        kept := '{}';
       end if;
     end if;
   end loop;
@@ -170,10 +183,18 @@ begin
       least(greatest(coalesce(p_sponsors, 0), 0), (array[780, 3900, 31200, 195000])[top + 1]), p_drawn,
       case when p_balls2 is not null then p_runs2 end, p_balls2, case when p_balls2 is not null then p_out2 end,
       case when p_balls2 is not null then p_fours2 end, case when p_balls2 is not null then p_sixes2 end);
-  select sum(f.runs), count(*) into form, innings from (
-    select e.runs from public.career_innings i, lateral (values (1, i.runs), (2, i.runs2)) e(nth, runs)
-    where i.career = c.id and i.match > c.since and e.runs is not null order by i.match desc, e.nth desc limit 5
-  ) f;
+  -- The last five innings at this level, with and without low not outs (under `up` in
+  -- STAGES): the better of the two, so that being left not out never counts against you.
+  with f as (
+    select e.runs, e.is_out or e.runs >= (array[16, 20, 25, 30])[c.stage + 1] as kept, i.match, e.nth
+    from public.career_innings i, lateral (values (1, i.runs, i.is_out), (2, i.runs2, i.is_out2)) e(nth, runs, is_out)
+    where i.career = c.id and i.match > c.since and e.runs is not null
+  ), a as (
+    select sum(x.runs) as runs from (select f.runs from f order by f.match desc, f.nth desc limit 5) x
+  ), b as (
+    select sum(x.runs) as runs, count(*) as n from (select f.runs from f where f.kept order by f.match desc, f.nth desc limit 5) x
+  )
+  select greatest(a.runs, b.runs), b.n into form, innings from a, b;
   -- Careers start at 17 and ten matches are a year: DEBUT, YEAR, DOUBT and MORE in js/career.js.
   -- Being dropped by the local club ends a career in the browser; here it just stays there.
   more := 10 * greatest(0, 17 + p_match / 10 - 34);

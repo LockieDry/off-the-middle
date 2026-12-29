@@ -61,7 +61,21 @@
 
   // Innings the selectors are looking at: the latest ones since you got to this level.
   const both = (log) => log.flatMap((i) => (i.t ? [i, i.t] : [i]));
-  C.form = (c) => both(c.log.slice(Math.max(c.since, c.log.length - LAST))).slice(-LAST).map((i) => i.r);
+  // Being left not out on a low score (under `up`) is not a failure, so it never counts
+  // against you: the scores are looked at with those innings and without, and the better
+  // one is used. The database does the same.
+  const low = (i, s) => !i.o && i.r < STAGES[s].up;
+  const sumOf = (l) => l.reduce((a, i) => a + i.r, 0);
+  const better = (all, kept) => (sumOf(kept) > sumOf(all) ? kept : all);
+  // `runs`: what they add up to. `count`: how many innings there are to judge you on.
+  // `inns`: the ones that were used. `spared`: low not outs that were left out of them.
+  C.form = function (c) {
+    const log = both(c.log.slice(c.since));
+    const all = log.slice(-LAST);
+    const kept = log.filter((i) => !low(i, c.stage)).slice(-LAST);
+    const inns = better(all, kept);
+    return { inns, runs: sumOf(inns), count: kept.length, spared: inns === kept };
+  };
 
   // Your place in the order: you start at No. 5 in every new side, going up a level or down.
   // Runs in your last four innings, since you last moved, take you up a place, as far as
@@ -76,17 +90,20 @@
   C.order = function ({ log, stage }) {
     let spot = START;
     let seen = [];
+    let kept = []; // without the low not outs
     log.forEach((m, k) => {
       if (k && log[k - 1].s !== m.s) {
         seen = [];
+        kept = [];
         spot = START;
       }
-      seen = [...seen, ...both([m]).map((i) => i.r)].slice(-FEW);
+      seen = [...seen, ...both([m])].slice(-FEW);
+      kept = [...kept, ...both([m]).filter((i) => !low(i, m.s))].slice(-FEW);
       if (seen.length < FEW) return;
-      const mean = seen.reduce((a, b) => a + b, 0) / FEW;
+      const mean = sumOf(better(seen, kept)) / FEW;
       const more = extra(k + 1) / LAST;
-      const to = mean >= STAGES[m.s].up + more ? Math.max(TOP, spot - 1) : mean < STAGES[m.s].down + more ? Math.min(LOW, spot + 1) : spot;
-      if (to !== spot) seen = [];
+      const to = mean >= STAGES[m.s].up + more ? Math.max(TOP, spot - 1) : kept.length === FEW && mean < STAGES[m.s].down + more ? Math.min(LOW, spot + 1) : spot;
+      if (to !== spot) seen = kept = [];
       spot = to;
     });
     // Just moved, and yet to play for them.
@@ -311,9 +328,8 @@
   C.review = function (c) {
     if (c.done) return 0;
     const st = C.want(c);
-    const form = C.form(c);
-    const sum = form.reduce((a, b) => a + b, 0);
-    let move = sum >= st.need ? 1 : form.length >= LAST && sum < st.floor ? -1 : 0;
+    const { runs, count } = C.form(c);
+    let move = runs >= st.need ? 1 : count >= LAST && runs < st.floor ? -1 : 0;
     // Where you batted in the match just played, not where that match has moved you to.
     if (move < 0 && C.safe({ log: c.log.slice(0, -1), stage: c.stage })) move = 0;
     if (move < 0 && !c.stage) c.done = true;
