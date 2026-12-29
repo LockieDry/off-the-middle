@@ -73,43 +73,43 @@
     return g.phase;
   };
 })();
-// Bat whole innings with a fallible bot and check the books balance.
-window.innings = (level, skill = { line: 0.035, time: 20 }, maxBalls = 900) => {
+// Bat a career innings with a fallible bot and check the books balance. Nothing is saved.
+window.innings = (c = CK.Career.create('Bot', 'Australia', false), skill = { line: 0.035, time: 20 }, maxBalls = 900) => {
   const g = CK.game;
-  play({ mode: 'score', level });
+  g.saveCareer = () => {};
+  g.sendCareer = () => Promise.resolve();
+  g.career = c;
+  play({ mode: 'career' });
   const draw = g.draw;
-  g.draw = () => {};
-  const rnd = CK.rng(level.length * 97 + 5);
+  // Drawing works out where the feet are, which lbw replays need.
+  g.draw = () => { g.bat.feet = g.bat.feet || { at: [[0.1, -0.6], [0, 0]] }; };
+  const rnd = CK.rng(c.stage * 97 + 5);
   const seen = {};
   const problems = [];
   let balls = 0;
   while (g.phase !== 'summary' && balls < maxBalls) {
     const n = g.inn;
-    const before = { runs: n.runs, balls: n.balls, wkts: n.wkts };
+    const m = g.match;
+    const before = { runs: n.runs, balls: n.balls };
     until('flight');
-    const at = CK.deliveryAt(g.ball, CK.planeAt(g.ideal));
-    const [x, y] = at.p;
+    const [x, y] = CK.deliveryAt(g.ball, CK.planeAt(g.ideal)).p;
     const wide = x > 0.42;
     const angle = wide && rnd() < 0.5 ? null : y > 0.85 ? (x > 0.25 ? -10 : 180) : x > 0.25 ? -40 : x < -0.08 ? 160 : 90;
     const block = rnd() < 0.45;
     const off = angle === null ? [-0.7, 0.4] : [rnd.gauss() * skill.line, rnd.gauss() * skill.line];
     shot(angle ?? 0, { speed: angle === null || block ? 0 : 6.5, late: rnd.gauss() * skill.time, off });
-    for (let k = 0; g.phase !== 'wait' && g.phase !== 'summary' && k < 20000; k += 8) go(8, window.follow);
+    for (let k = 0; g.phase !== 'wait' && g.phase !== 'summary' && k < 40000; k += 8) go(8, window.follow);
     balls++;
     if (g.phase !== 'summary' && g.phase !== 'wait') { problems.push('stuck in ' + g.phase); break; }
     if (n.balls !== before.balls + 1) problems.push('ball count');
+    if (!n.wkts && (m.runs !== n.runs || m.balls !== n.balls)) problems.push(`match ${m.runs} (${m.balls}) != innings ${n.runs} (${n.balls})`);
+    if (n.wkts > 1) problems.push('out twice');
     const label = document.getElementById('callBig').textContent;
     seen[label] = (seen[label] || 0) + 1;
-    const sum = n.bats.reduce((a, b) => a + b.runs, 0);
-    const conceded = n.bowls.reduce((a, b) => a + b.runs, 0);
-    if (sum !== n.runs) problems.push(`batters ${sum} != total ${n.runs}`);
-    if (conceded !== n.runs) problems.push(`bowlers ${conceded} != total ${n.runs}`);
-    if (n.striker === n.other) problems.push('same batter at both ends');
-    if (n.wkts !== n.bats.filter((b) => b.out).length) problems.push('wickets');
   }
   g.draw = draw;
   const n = g.inn;
-  return { level, total: `${n.runs}/${n.wkts} in ${n.balls} balls`, phase: g.phase, problems: problems.slice(0, 5), seen, outs: n.bats.filter((b) => b.out).map((b) => `${b.name} ${b.out} ${b.runs}(${b.balls})`), bowled: n.bowls.map((b) => `${b.b.name} ${Math.floor(b.balls / 6)}-${b.runs}-${b.wkts}`) };
+  return { total: `${n.runs} off ${n.balls}, ${n.fours} fours, ${n.sixes} sixes, out ${n.wkts}`, phase: g.phase, played: c.log.length, problems: problems.slice(0, 5), seen };
 };
 // Film a stroke: tiles of the swing every `step` ms, from a moment before contact.
 // film(-90, { cam: 'side' }) looks across the pitch from point; 'front' from the bowler.

@@ -1,6 +1,6 @@
 // The online leaderboards, careers, logins and leagues.
 // The database rules are in supabase/*.sql. This key is meant to be public:
-// all it can do is start an attempt, read a leaderboard, save a finished score and log in.
+// all it can do is read a leaderboard, save a finished match and log in.
 (function (root) {
   const CK = (root.CK = root.CK || {});
   const URL = 'https://vwrfcnmmxcofmwhifmuk.supabase.co';
@@ -28,10 +28,6 @@
   const only = (who) => (who ? { p_player: who.player, p_league: who.league } : {});
 
   CK.Scores = {
-    start: (level) => call('start_attempt', { p_level: level }),
-    top: (level, n = 10, who) => call('leaderboard', { p_level: level, p_limit: n, ...only(who) }),
-    save: (attempt, player, s) =>
-      call('submit_score', { p_attempt: attempt, p_player: player.id, p_name: player.name, p_runs: s.runs, p_balls: s.balls, p_wickets: s.wkts, p_fours: s.fours, p_sixes: s.sixes, p_longest: s.longest || null }),
     sixes: (n = 10, who) => call('longest_sixes', { p_limit: n, ...only(who) }),
     // Careers: the rules are in supabase/careers.sql.
     careers: (n = 10, who) => call('career_board', { p_limit: n, ...only(who) }),

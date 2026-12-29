@@ -1,6 +1,6 @@
 // A player's page: every statistic and every innings, opened from a leaderboard.
 //
-// `data` is what player_page in supabase/careers.sql returns: { careers, scores }. A
+// `data` is what player_page in supabase/careers.sql returns: { careers }. A
 // career's log is the same as in js/career.js, plus v (against), h (how out), q (result)
 // and at (when). Matches from before those were kept don't have them.
 (function (root) {
@@ -103,7 +103,7 @@
     ], cols.length > 1 ? 'levels all' : 'levels');
   }
 
-  function overview(c, scores) {
+  function overview(c) {
     const kids = [];
     if (c && c.log.length) {
       const { log } = c;
@@ -149,11 +149,6 @@
       if (foes.length) kids.push(part('Against each team', table(['', ...heads], foes.map(line))));
       kids.push(part('Year by year', table(['Age', ...heads], P.group(log, (m, k) => C().ageAfter(k)).reverse().map(line))));
     }
-    if (scores.length) {
-      const order = ['test', 'state', 'club', 'village', 'backyard'];
-      kids.push(part('High score mode', table(['', 'Best', 'Balls', '4s', '6s', 'Saved'], scores.slice().sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level))
-        .map((s) => [CK.LEVELS[s.level].name, s.runs, s.balls, s.fours, s.sixes, s.innings]))));
-    }
     return kids;
   }
 
@@ -192,7 +187,6 @@
   // Fill `box` with the page for `name`.
   P.show = function (box, name, data) {
     const careers = data.careers || [];
-    const scores = data.scores || [];
     const view = { career: 0, tab: 'stats', level: 'all', sort: 'new', shown: PAGE };
     const draw = (change) => {
       Object.assign(view, change);
@@ -208,8 +202,8 @@
         tabs.classList.add('pages');
         kids.push(tabs);
       }
-      if (!c && !scores.length) kids.push(el('p', 'note', 'Nothing recorded yet.'));
-      kids.push(...(c && view.tab === 'log' ? history(c, view, draw) : overview(c, scores)));
+      if (!c) kids.push(el('p', 'note', 'Nothing recorded yet.'));
+      kids.push(...(c && view.tab === 'log' ? history(c, view, draw) : overview(c)));
       box.replaceChildren(...kids);
     };
     draw();

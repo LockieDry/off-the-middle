@@ -9,11 +9,8 @@ window.lbw = (want, line = 0) => {
     // Not this one: start the ball again without counting it.
     g.review = null;
     g.umpire = null;
-    if (g.inCareer) delete g.match.given;
+    delete g.match.given;
     g.inn.wkts = 0;
-    g.inn.next = 2;
-    g.inn.striker = 0;
-    g.inn.other = 1;
     g.pending = null;
     g.nextBall(0.1);
   }

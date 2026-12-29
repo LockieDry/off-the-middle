@@ -17,30 +17,26 @@ It should be easy to hit the ball on day one and take a long time to get good. S
 should look and behave like real cricket. Bowlers try to work you out, and don't always
 land what they try. Captains move the field to stop you.
 
-It's made for friends to play on their phones: chase the top score at each level, or
-take one batter from the local club to five-day Tests for their country, picking up
-sponsors and match fees on the way.
+It's made for friends to play on their phones: take one batter from the local club to
+five-day Tests for their country, picking up sponsors and match fees on the way, and
+see whose career is going best. The nets are there for practice at any level, against
+any kind of bowler, without a login. Nothing there counts.
 
-## High scores
-
-Backyard is 5 overs and 3 wickets; every other level is a full innings of ten
-wickets, which you can declare from the pause menu. Each level has its own
-leaderboard showing each player's best attempt.
+There used to be a high score mode. Its scores are still in the `scores` table, and the
+functions in `supabase/scores.sql` stay for pages opened before it went.
 
 ## Players and leagues
 
-One name and password covers high scores, a career and leagues, on any device. Nobody
-else can put a score up under your name. A private league is made from the Leagues
+One name and password covers your career and leagues, on any device. A private league is made from the Leagues
 row on the menu, and friends join by tapping the link it gives you. The leaderboards
-then show your league first, with Everyone one tap away. Whoever made the league can
+then show your league first, with Everyone (one line per player) one tap away. Whoever made the league can
 rename it and remove people, which also changes the link.
 
 It all lives in a Supabase project. The browser can only call the functions in
 `supabase/players.sql` (logins and leagues), `supabase/scores.sql` and
 `supabase/careers.sql`, run in that order; the browser side is `js/scores.js` and
 `js/players.js`. Only a scrambled copy of each password is kept, and `players.sql` says
-how to reset a forgotten one. To remove a score, delete its row from the `scores` table
-in the Supabase dashboard. A career in progress is kept in the player's own browser.
+how to reset a forgotten one. A career in progress is kept in the player's own browser.
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
 
@@ -94,6 +90,8 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | What shows on a phone | the end of `css/style.css` |
 | Logging in, private leagues and invite links | `js/players.js`, and `supabase/players.sql` |
 | A player's full bio: stats and match history | `js/player.js`, and `player_page` in `supabase/careers.sql` |
+| The logo and phone icons | `img/` (lettering is Anton, drawn as shapes so no font loads) |
+| The orange and the other colours | the top of `css/style.css` |
 | What the home screen shows, and the sheets that open over it | the `sheet` sections in `index.html`, `sheet` and `showCareer` in `js/game.js` |
 
 **Before every publish, run `node test/stamp.js`.** It marks each script in `index.html`

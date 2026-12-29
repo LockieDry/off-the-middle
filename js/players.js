@@ -1,4 +1,4 @@
-// Logging in, and private leagues. One name and password covers high scores, careers and
+// Logging in, and private leagues. One name and password covers your career and
 // leagues. The database rules are in supabase/players.sql.
 (function (root) {
   const CK = (root.CK = root.CK || {});
@@ -162,11 +162,8 @@
         $('lPass').value = '';
         say('');
         g.boardFor = null;
-        if (g.phase === 'summary') g.loggedIn();
-        else {
-          g.sync();
-          if (this.code && !$('invite').hidden) this.join(this.code, $('inviteNote'));
-        }
+        g.sync();
+        if (this.code && !$('invite').hidden) this.join(this.code, $('inviteNote'));
       } catch (e) {
         say(why(e));
       } finally {
@@ -186,8 +183,7 @@
 
     // There is one login form. It goes wherever it is needed.
     place() {
-      const g = this.game;
-      const at = g.phase === 'summary' ? 'sumLogin' : g.page === 'leaguePage' ? 'leagueLogin' : !$('invite').hidden ? 'inviteLogin' : g.inCareer ? 'careerLogin' : 'leagueLogin';
+      const at = this.game.page === 'leaguePage' ? 'leagueLogin' : !$('invite').hidden ? 'inviteLogin' : 'careerLogin';
       if ($('loginForm').parentNode !== $(at)) $(at).append($('loginForm'));
       $('loginForm').hidden = !!this.me;
     }
@@ -388,7 +384,7 @@
       const on = new Set(rows.map((r) => r.name.toLowerCase()));
       const out = l.members.filter((n) => !on.has(n.toLowerCase()));
       if (!out.length) return '';
-      return `${key === 'sixes' ? 'No six yet' : key === 'career' || key === 'money' ? 'Yet to finish a career match' : 'No score yet'}: ${out.join(', ')}.`;
+      return `${key === 'sixes' ? 'No six yet' : 'Yet to finish a career match'}: ${out.join(', ')}.`;
     }
   };
 })(window);

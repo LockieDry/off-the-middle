@@ -4,7 +4,8 @@
   --board-2: #1b3529;
   --cream: #f0e9d2;
   --dim: #a9b8a4;
-  --willow: #d8b77c;
+  --willow: #f2b155;
+  --orange: #e8962e;
   --red: #a3221c;
   --sign: "Gill Sans", "Gill Sans MT", "Gill Sans Nova", "Trebuchet MS", sans-serif;
 }
@@ -97,8 +98,8 @@ button { font: inherit; color: var(--cream); background: var(--board-2); border:
 button:hover { border-color: rgba(240, 233, 210, .45); }
 button.on { background: var(--cream); color: var(--board); }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--willow); outline-offset: 2px; }
-.go { display: block; width: 100%; margin-top: 22px; padding: 13px; font-size: 21px; font-weight: 600; background: var(--red); }
-.go:hover { background: #b92a23; }
+.go { display: block; width: 100%; margin-top: 22px; padding: 13px; font-size: 21px; font-weight: 600; background: var(--orange); color: var(--board); }
+.go:hover { background: #f2a544; }
 .plain { display: block; width: 100%; margin-top: 8px; }
 #compass { width: 100%; max-width: 340px; display: block; margin: -6px auto 0; }
 #compass .dim { fill: var(--dim); font-size: 13px; }
@@ -126,11 +127,13 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .leaders li.me .bio, .leaders li.me:hover .bio { color: var(--cream); background: var(--board); border-color: var(--board); }
 .leaders li.me { background: var(--willow); color: var(--board); }
 .leaders li.me .at, .leaders li.me .off { color: inherit; }
-.leaders .note:empty, #saveNote:empty { display: none; }
-#saveWhy { margin: 0 0 4px; }
-#saveForm > .go { margin: 0 0 10px; }
-#saveBtn:disabled { opacity: .6; cursor: default; }
-#sumTable { margin-top: 14px; }
+.leaders .note:empty { display: none; }
+/* Everyone, as against your league: one line each. */
+.leaders .slim li { grid-template-columns: 24px minmax(0, 1fr) auto auto 14px; gap: 8px; min-height: 40px; padding: 4px 8px; }
+.leaders .slim .off { grid-column: 3; grid-row: 1; }
+.leaders .slim .runs { grid-column: 4; grid-row: 1; min-width: 84px; font-size: 16px; }
+.leaders .slim .bio, .leaders .slim li.me .bio, .leaders .slim li:hover .bio { grid-column: 5; grid-row: 1; min-height: 0; padding: 0; font-size: 0; color: inherit; background: none; border: 0; }
+.leaders .slim .bio::after { margin: 0; }
 #newCareer, #loginForm { margin-top: 14px; }
 #loginForm .go { margin-top: 12px; }
 /* An iPhone zooms in on any field with text under 16px. */
@@ -154,7 +157,8 @@ li kbd:not(:first-child) { margin-left: 4px; }
 /* The menu: the ground above, and one sheet over it at a time. */
 #menu { padding: 0; overflow: hidden; }
 #top { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: space-between; align-items: center; padding: calc(14px + env(safe-area-inset-top)) calc(18px + env(safe-area-inset-right)) 14px calc(18px + env(safe-area-inset-left)); }
-#top h1 { margin: 0; font-size: 32px; color: var(--board); }
+#top h1 { margin: 0; line-height: 0; }
+#top h1 img { width: 139px; height: 54px; }
 .round { flex: none; display: grid; place-items: center; width: 46px; height: 46px; padding: 0; border-radius: 50%; }
 #top .round { background: var(--board); }
 #top.deep .round { visibility: hidden; }
@@ -163,15 +167,17 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .sheet .head h2 { margin: 0; min-width: 0; font-size: 26px; line-height: 1.15; color: var(--cream); overflow-wrap: anywhere; }
 .sheet .sponsors { margin: 0; }
 .sheet .sponsors h2, .sheet .leaders h2 { display: none; }
-#homePage #careerBox + #levelRow h2 { margin-top: 12px; }
-#modeRow .note { margin-bottom: 0; }
+#homeNew h2 { margin: 0; font-size: 26px; line-height: 1.15; color: var(--cream); }
+#invite:not([hidden]) ~ #homeNew { display: none; }
+.side { display: flex; gap: 8px; margin-top: 8px; }
+.side button { flex: 1; min-height: 46px; }
 /* A line at the bottom of the home sheet that opens something. */
 .strip { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 58px; margin-top: 8px; padding: 8px 12px 8px 14px; text-align: left; border-radius: 6px; }
 .strip > span { flex: 1; min-width: 0; }
 .strip b { display: block; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip small { display: block; font-size: 15px; line-height: 1.25; color: var(--dim); }
 .strip svg { flex: none; }
-#homeSponsor { background: var(--willow); color: var(--board); }
+#homeSponsor b { color: var(--willow); }
 #homeSponsor small { color: inherit; }
 .chev { flex: none; color: var(--dim); }
 #homeSponsor .chev { color: inherit; }
@@ -180,7 +186,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #moreSide:empty { display: none; }
 #nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 14px; font-size: 14px; color: var(--dim); }
 #nums b { display: block; font-size: 25px; line-height: 1.1; font-weight: 600; color: var(--cream); font-variant-numeric: tabular-nums; }
-.row.wide { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
 .rows { display: grid; gap: 5px; margin-top: 12px; }
 .line-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 12px 0 14px; text-align: left; }
 .line-row b { flex: 1; font-weight: 600; white-space: nowrap; }
@@ -198,7 +204,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #leagueList .name { flex: 1; min-width: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 10px; text-align: left; }
 #leagueList .name b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 #leagueList .name span { flex: none; font-size: 14px; color: var(--dim); }
-#leagueList .invite { background: var(--red); font-weight: 600; }
+#leagueList .invite { background: var(--orange); color: var(--board); font-weight: 600; }
 #leagueList ul { list-style: none; margin: 6px 0; padding: 0; }
 #leagueList ul li { display: flex; justify-content: space-between; align-items: center; min-height: 36px; padding: 0 4px 0 12px; }
 #leagueList ul li:nth-child(odd) { background: rgba(240, 233, 210, .05); }
@@ -227,7 +233,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #passForm { margin-top: 14px; padding: 12px 14px; background: var(--board-2); border-radius: 4px; font-size: 15px; }
 #passForm div { display: flex; gap: 8px; margin-top: 8px; }
 #passForm input { flex: 1; min-width: 0; font-size: 16px; }
-#passForm button { background: var(--red); min-height: 40px; }
+#passForm button { background: var(--orange); color: var(--board); min-height: 40px; }
 #passNote:empty, #cNote:empty, #lNote:empty, #lHelp:empty, #leagueNote:empty, #inviteNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
 #cMoney, #sumPay { margin-top: 10px; margin-bottom: 0; font-size: 15px; }
 #cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }
@@ -238,6 +244,18 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #pauseStand:empty { display: none; }
 #pauseStand { margin: 0 0 14px; }
 .innings { margin: 0 0 14px; }
+/* Each innings of a scorecard folds away to one line. */
+.fold { margin-top: 8px; background: rgba(27, 53, 41, .55); border-radius: 4px; }
+.fold + .fold { margin-top: 6px; }
+.fold > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 12px; cursor: pointer; list-style: none; font-weight: 600; border-radius: 4px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary:focus-visible { outline: 2px solid var(--willow); outline-offset: 2px; }
+.fold > summary::after { content: ""; flex: none; width: 7px; height: 7px; border: solid var(--dim); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-2px, -2px); }
+.fold[open] > summary::after { transform: rotate(-135deg) translate(-2px, -2px); }
+.fold > summary span { margin-left: auto; font-weight: 400; font-size: 15px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fold > :not(summary) { margin-left: 12px; margin-right: 12px; }
+.fold > :last-child { padding-bottom: 12px; }
+.fold table { width: calc(100% - 24px); }
 .card { margin-top: 16px; text-align: left; }
 .card h2 { margin: 0 0 6px; }
 .card table { font-size: 15px; font-variant-numeric: tabular-nums; }
@@ -325,12 +343,12 @@ td:nth-child(n+3), th:nth-child(n+3) { text-align: right; width: 52px; }
 #update { position: sticky; top: 0; z-index: 1; margin-bottom: 16px; padding: 12px 14px; background: var(--willow); color: var(--board); border-radius: 4px; }
 #update[hidden] { display: none; }
 #update p { margin: 0; font-weight: 600; }
-#update .go { margin-top: 8px; color: var(--cream); }
+#update .go { margin-top: 8px; background: var(--board); color: var(--cream); }
 #lost { position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 5; width: min(360px, calc(100vw - 32px)); transform: translateX(-50%); padding: 14px 16px; text-align: center; background: var(--willow); color: var(--board); border-radius: 4px; }
 body.lost { background: var(--board); }
 .lost #view { visibility: hidden; }
 #lost p { margin: 0; font-weight: 600; }
-#lost .go { margin-top: 10px; color: var(--cream); }
+#lost .go { margin-top: 10px; background: var(--board); color: var(--cream); }
 #fatal { position: fixed; left: 50%; top: 40%; transform: translateX(-50%); padding: 14px 20px; background: var(--red); border-radius: 4px; }
 
 #pauseBtn { display: none; position: absolute; top: 16px; right: 172px; width: 44px; height: 44px; padding: 0; align-items: center; justify-content: center; background: rgba(18, 38, 29, .92); border: 1px solid rgba(240, 233, 210, .16); }

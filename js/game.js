@@ -4,7 +4,6 @@
   const { V, clamp, lerp, smooth, ease, $ } = CK;
   const P = CK.P;
 
-  const XI = ['Hallam', 'Whitlock', 'Ferris', 'Adeyemi', 'Castell', 'Rowntree', 'Bhatt', 'Quill', 'Tranter', 'Moss', 'Eddery'];
   const VIEWS = {
     keeper: { pos: [0.25, 1.78, 3.5], pitch: -0.15, fov: 0.84 },
     helmet: { pos: [0.08, 1.66, 1.35], pitch: -0.27, fov: 1.14 },
@@ -22,9 +21,6 @@
   const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
   const matches = (n) => `${n} match${n === 1 ? '' : 'es'}`;
   const dp = (n, d = 1) => (n === null ? '–' : n.toFixed(d));
-  // What one attempt at the leaderboard is: a short innings in the Backyard,
-  // and everywhere else a full innings of ten wickets.
-  const ATTEMPT = (level) => (level === 'backyard' ? { wkts: 3, balls: 30 } : { wkts: 10, balls: Infinity });
   const FACE = -Math.PI; // facing the bowler
   const SALUTE_AT = [0, -3.4]; // where the batter stands to celebrate
 
@@ -38,13 +34,14 @@
       this.cam = new CK.Camera();
       this.batCam = new CK.Camera(); // fixed, so the bat never moves unless the mouse does
       this.rnd = CK.rng((Math.random() * 4294967296) >>> 0);
-      this.opts = { v: 3, mode: 'score', level: 'backyard', name: '', top: {}, bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1 };
+      this.opts = { v: 3, mode: 'career', level: 'backyard', name: '', bowler: 'all', feet: 'auto', running: 'auto', view: 'keeper', marker: true, sens: 1 };
       try {
         const saved = JSON.parse(localStorage.getItem(STORE) || '{}');
         // Backyard is newer than some saved settings: start there once.
         if (saved.v < 2 || !saved.v) Object.assign(saved, { level: 'backyard', marker: true });
-        if (saved.v !== 3) Object.assign(saved, { v: 3, mode: 'score', top: { ...saved.best, backyard: 0 } });
-        Object.assign(this.opts, saved);
+        if (saved.v !== 3) saved.v = 3;
+        delete saved.top; // best scores, from when there was a high score mode
+        Object.assign(this.opts, saved, { mode: 'career' }); // it always opens on your career
       } catch (e) { /* first visit, or storage is blocked */ }
       try {
         const c = JSON.parse(localStorage.getItem(CAREER) || 'null');
@@ -117,9 +114,9 @@
       return this.inCareer && this.career ? CK.aged(mine, CK.Career.fade(this.career)) : mine;
     }
 
-    // Stand right- or left-handed. Only careers have a choice.
+    // Stand right- or left-handed, as in your career, in the nets too.
     face() {
-      const left = !!(this.inCareer && this.career && this.career.left);
+      const left = !!(this.career && this.career.left);
       if (left === this.left) return;
       this.left = left;
       this.cam.flip = this.batCam.flip = left ? -1 : 1;
@@ -161,7 +158,6 @@
         document.body.classList.toggle('touch', this.input.touch);
         $('sens').value = this.opts.sens;
         this.setView();
-        $('bowlerRow').hidden = this.opts.mode !== 'nets';
         $('levelNote').textContent = {
           backyard: '65 km/h and a big bat. Start here.',
           village: '85 km/h and a wide bat.',
@@ -169,18 +165,12 @@
           state: '125 km/h.',
           test: 'Up to 148 km/h.',
         }[this.opts.level];
-        $('levelRow').hidden = this.inCareer;
         this.showCareer();
         if (this.inCareer) this.sendCareer();
-        const b = !this.inCareer && this.opts.top[this.opts.level];
-        $('best').textContent = b ? `Your best: ${b}` : '';
-        $('modeNote').textContent = {
-          score: this.opts.level === 'backyard' ? '5 overs, 3 wickets.' : 'Bat until you lose ten wickets.',
-          career: this.career ? '' : 'Start at the local club. Bat your way to Tests for your country.',
-          nets: 'Practice. Nothing counts.',
-        }[this.opts.mode];
-        $('modeRow').hidden = this.inCareer && !!this.career;
-        $('homeHow').hidden = !!(this.opts.taught || this.career);
+        const c = this.career;
+        $('homeNew').hidden = !!c;
+        $('homeNets').textContent = c ? 'Nets' : 'Try the nets';
+        $('homeHow').hidden = !!(this.opts.taught || c);
         this.players.render();
         this.fillSheet();
       };
@@ -191,9 +181,7 @@
           if (el.dataset.opt === 'level') this.opts.marker = v === 'backyard' || v === 'village';
           this.applyOpts();
           save();
-          if (el.dataset.opt === 'mode') this.board = null;
           sync();
-          if (el.closest('#morePage')) this.goHome();
         })
       );
       $('sens').addEventListener('input', (e) => {
@@ -201,22 +189,14 @@
         this.applyOpts();
         save();
       });
-      $('play').addEventListener('click', () => this.start());
+      for (const [id, mode] of [['play', 'career'], ['netsPlay', 'nets']]) $(id).addEventListener('click', () => {
+        this.opts.mode = mode;
+        this.start();
+      });
       $('resume').addEventListener('click', () => this.resume());
       $('quit').addEventListener('click', () => this.toMenu());
-      $('declare').addEventListener('click', () => {
-        this.inn.declared = true;
-        this.paused = false;
-        this.pending = null;
-        this.endInnings();
-      });
-      // An innings can take a while: don't lose one to a stray click.
-      window.addEventListener('beforeunload', (e) => {
-        if (this.opts.mode === 'score' && this.inn && this.inn.balls && this.phase !== 'menu' && this.phase !== 'summary') e.preventDefault();
-      });
       $('again').addEventListener('click', () => this.start());
       $('updateBtn').addEventListener('click', () => this.update());
-      $('saveBtn').addEventListener('click', () => this.saveScore());
       $('back').addEventListener('click', () => this.toMenu());
       $('bioBack').addEventListener('click', () => history.back());
       $('myBio').addEventListener('click', () => this.openPlayer(this.career.name));
@@ -779,8 +759,7 @@
       $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. ${m.wkts ? `You're in next, at ${m.team} for ${m.wkts}` : 'You open the innings'}.`;
       $('sumPay').textContent = '';
       $('sumForm').replaceChildren();
-      $('sumWtc').hidden = $('sumSponsors').hidden = $('sumTable').hidden = $('saveForm').hidden = true;
-      $('saveNote').textContent = '';
+      $('sumWtc').hidden = $('sumSponsors').hidden = true;
       $('again').textContent = 'Second innings';
       $('again').hidden = false;
       $('back').textContent = 'Carry on later';
@@ -818,8 +797,6 @@
       if (move > 0) this.sound.cheer(1);
       this.showPay(fee, paid);
       this.showSponsors($('sumSponsors'), this.sponsorNews(deals));
-      $('sumTable').hidden = $('saveForm').hidden = true;
-      $('saveNote').textContent = '';
       $('again').textContent = 'Next match';
       $('again').hidden = !!c.done;
       $('back').textContent = 'My career';
@@ -831,10 +808,8 @@
     }
 
     // ---- leaderboards ---------------------------------------------------------
-    // Careers first in a league: that's what everyone is playing for.
     get boardKey() {
-      const b = this.board || (this.inCareer || this.players.league ? 'career' : 'score');
-      return b === 'score' ? this.opts.level : b;
+      return this.board || 'career';
     }
     get boardAt() {
       return `${this.boardKey} ${this.players.league ? this.players.league.id : ''}`;
@@ -863,7 +838,7 @@
       const at = this.boardAt;
       const league = this.players.league;
       const who = league && { player: this.players.me.id, league: league.id };
-      const mine = this.players.me ? this.players.me.name : this.inCareer ? this.career && this.career.name : this.opts.name;
+      const mine = this.players.me ? this.players.me.name : this.career && this.career.name;
       if (league) n = 50; // the whole league
       const rich = key === 'money';
       const career = key === 'career';
@@ -871,32 +846,28 @@
       if (small) this.boardFor = at;
       const sixes = key === 'sixes';
       box.querySelectorAll('[data-board]').forEach((el) => {
-        const on = el.dataset.board === (sixes || rich || career ? key : 'score');
+        const on = el.dataset.board === key;
         el.classList.toggle('on', on);
         el.setAttribute('aria-pressed', on);
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : career ? 'Careers' : `Best scores at ${CK.LEVELS[key].name} level`;
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : 'Careers';
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
-        const rows = await (rich ? CK.Scores.earnings(n, who) : sixes ? CK.Scores.sixes(n, who) : career ? CK.Scores.careers(n, who) : CK.Scores.top(key, n, who));
+        const rows = await (rich ? CK.Scores.earnings(n, who) : sixes ? CK.Scores.sixes(n, who) : CK.Scores.careers(n, who));
         if (at !== this.boardAt) return;
         note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
         const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
+        list.classList.toggle('slim', !league); // one line each for people you may not know
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
-            : rich ? played(r)
-            : career && r.levels
-            ? played(r)
-            : career // the database hasn't got the record by level yet
-            ? `${played(r)}, average ${r.average === null ? '–' : (+r.average).toFixed(1)}, best ${r.best}`
-            : `${r.balls} balls`;
-          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : career ? plural(r.runs, 'run') : r.runs], ['off', off]]) {
+            : league ? played(r) : CK.Career.STAGES[r.stage].name;
+          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : plural(r.runs, 'run')], ['off', off]]) {
             const el = document.createElement('span');
             el.className = cls;
             el.textContent = text;
@@ -910,7 +881,7 @@
           li.append(bio);
           li.addEventListener('click', () => this.openPlayer(r.name)); // anywhere on the row
           // Only the levels that count for most; the rest are on the player's page.
-          const best = career && r.levels ? r.levels.filter((l) => l.stage >= 2) : [];
+          const best = career && league && r.levels ? r.levels.filter((l) => l.stage >= 2) : [];
           if (best.length) li.append(this.levelTable(best));
           return li;
         }));
@@ -974,55 +945,10 @@
       $('update').hidden = false;
     }
 
-    // Careers are already saved on this device. A high score isn't until its form is sent.
     update() {
-      if (!$('saveForm').hidden && !this.warned) {
-        this.warned = true;
-        $('updateNote').textContent = 'Save your score first, or refreshing will lose it.';
-        $('updateBtn').textContent = 'Refresh without saving';
-        return;
-      }
       $('updateBtn').disabled = true;
       $('updateBtn').textContent = 'Updating…';
       CK.Update.go();
-    }
-
-    // Whoever is logged in has it saved for them. Anyone else is asked to.
-    async saveScore() {
-      const me = this.players.me;
-      const note = $('saveNote');
-      const n = this.inn;
-      this.players.place();
-      $('saveWhy').hidden = !!me;
-      $('saveBtn').hidden = !me;
-      if (!me) return;
-      $('saveBtn').disabled = true;
-      note.textContent = 'Saving…';
-      try {
-        const id = await n.attempt;
-        if (!id) throw Object.assign(new Error('This innings started without a connection, so it can\'t go on the leaderboard.'), { refused: true });
-        const place = await CK.Scores.save(id, me, n);
-        if (n !== this.inn || this.phase !== 'summary') return;
-        $('saveForm').hidden = true;
-        if (this.warned) this.offerUpdate();
-        const best = place && n.runs >= (this.opts.top[this.opts.level] || 0);
-        note.textContent = best ? `Saved. ${me.name} is number ${place} of everyone at ${this.level.name} level.` : 'Saved.';
-      } catch (e) {
-        if (n !== this.inn || this.phase !== 'summary') return;
-        note.textContent = e.refused ? e.message : "Couldn't reach the leaderboard. Check your connection and try again.";
-        $('saveForm').hidden = false;
-        $('saveBtn').disabled = false;
-      }
-      this.boardFor = null;
-      this.board = 'score';
-      this.players.render();
-      this.loadBoard($('sumBoard'), 10);
-    }
-
-    // Logged in from the end of an innings.
-    loggedIn() {
-      this.players.render();
-      this.saveScore();
     }
 
     applyOpts() {
@@ -1057,6 +983,7 @@
 
     toMenu() {
       this.phase = 'menu';
+      this.opts.mode = 'career'; // the nets are over when you leave them
       this.salute = this.mile = null;
       this.endReview();
       this.paused = false;
@@ -1064,7 +991,7 @@
       this.hud.clearCall();
       this.hud.hint('');
       this.screen('menu');
-      this.sheet('homePage');
+      this.goHome();
       this.sync();
     }
 
@@ -1077,7 +1004,7 @@
       clearTimeout(this.lostT);
       this.lostT = setTimeout(() => {
         const batting = this.phase !== 'menu' && this.phase !== 'summary';
-        $('lostSays').textContent = `The picture hasn't come back. ${!batting ? 'Reloading should fix it.' : this.inCareer ? "Reload, and you'll carry on from your last ball." : this.opts.mode === 'score' ? ($('declare').hidden ? "Reloading should fix it, but you'll lose this innings." : 'Declare first to save your score, then reload.') : 'Reloading should fix it.'}`;
+        $('lostSays').textContent = `The picture hasn't come back. ${!batting ? 'Reloading should fix it.' : this.inCareer ? "Reload, and you'll carry on from your last ball." : 'Reloading should fix it.'}`;
         $('reload').hidden = false;
       }, 4000);
     }
@@ -1085,7 +1012,7 @@
     // `now`: even with a ball on its way, because it can't be seen.
     pause(now) {
       if (this.paused) return;
-      // On the leaderboard you can't stop the ball once it has been bowled.
+      // In a match you can't stop the ball once it has been bowled.
       if (!now && this.opts.mode !== 'nets' && (this.phase === 'flight' || this.phase === 'play')) {
         this.pauseNext = true;
         return this.hud.hint('Pausing after this ball');
@@ -1093,9 +1020,7 @@
       this.pauseNext = false;
       this.paused = true;
       this.input.unlock();
-      // A full innings can be declared, to bank the score and stop.
-      $('declare').hidden = this.opts.mode !== 'score' || this.opts.level === 'backyard' || !this.inn.balls;
-      $('quit').textContent = this.opts.mode === 'score' ? 'Leave without saving' : this.inCareer ? 'Leave, and carry on later' : 'Leave the ground';
+      $('quit').textContent = this.inCareer ? 'Leave, and carry on later' : 'Leave the ground';
       const test = this.inCareer && this.match.inns ? this.match : null;
       // The full card says everything the short one does.
       this.showInnings(CK.showScorecard($('pauseCard'), test, true) ? null : test, $('pauseInns'));
@@ -1132,13 +1057,9 @@
       this.spread = false;
       this.pace = this.form = 0;
       this.nets = { balls: 0, runs: 0, outs: 0, swings: 0, middled: 0 };
-      const score = this.opts.mode === 'score';
-      const short = this.opts.level === 'backyard';
       this.pauseNext = false;
       this.inn = {
-        runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, longest: 0, limit: ATTEMPT(this.opts.level), declared: false, over: [], recent: [], striker: 0, other: 1, next: 2,
-        bats: (short ? XI.map(() => 'You') : XI).map((name) => ({ name, runs: 0, balls: 0, fours: 0, out: null })),
-        bowls: this.bowlers.map((b) => ({ b, runs: 0, balls: 0, wkts: 0 })),
+        runs: 0, wkts: 0, balls: 0, fours: 0, sixes: 0, over: [], recent: [],
         pair: [0, 1], spell: [0, 0], end: 0,
       };
       const deals = this.inCareer ? CK.Sponsors.active(this.career) : [];
@@ -1154,14 +1075,11 @@
           delete m.given;
         }
         const { runs, balls, fours, sixes } = m;
-        Object.assign(this.inn, { runs, balls, fours, sixes, limit: { wkts: 1, balls: balls + CK.Career.left(m) } });
+        Object.assign(this.inn, { runs, balls, fours, sixes });
         // In a Test, whoever has been bowling carries on.
         if (m.inns) this.inn.pair = CK.TestMatch.ends(m);
-        Object.assign(this.inn.bats[0], { name: this.career.name, runs, balls, fours });
         this.saveCareer();
       }
-      // Tell the leaderboard an attempt has begun. The game never waits for it.
-      if (score) this.inn.attempt = CK.Scores.start(this.opts.level).catch(() => null);
       this.hud.card(null);
       this.hud.over([]);
       this.pickBowler();
@@ -1183,8 +1101,7 @@
         const pitch = gone > 0.35 ? `. The pitch is ${gone > 0.75 ? 'crumbling' : 'wearing'}: watch for turn and seam.` : about && `. ${about}`;
         return this.hud.call(`Against ${m.against}`, say + pitch, '', pitch ? 4200 : 3200);
       }
-      const small = this.opts.mode === 'nets' ? 'No wickets, no pressure. Find the middle.' : short ? '30 balls, 3 wickets. Score as many as you can.' : 'Ten wickets. Bat as long as you can.';
-      this.hud.call(this.opts.mode === 'nets' ? 'Nets' : 'Take guard', small, '', 2400);
+      this.hud.call('Nets', 'No wickets, no pressure. Find the middle.', '', 2400);
     }
 
     // ---- bowling changes and field ----------------------------------------------
@@ -1489,10 +1406,9 @@
 
     // ---- reviewing an lbw ---------------------------------------------------------
     // How many you have left. Null where there are none and the umpire is never wrong.
-    // An innings of ten wickets has three; in a career Test you get one for the match. State cricket has none.
+    // In a Test you get one for the match. No other level has any.
     get reviews() {
-      if (this.inCareer) return this.match && this.match.inns && this.match.stage === 3 ? this.match.reviews ?? 1 : null;
-      return this.opts.mode === 'score' && this.opts.level === 'test' ? this.inn.reviews ?? 3 : null;
+      return this.inCareer && this.match && this.match.inns && this.match.stage === 3 ? this.match.reviews ?? 1 : null;
     }
 
     film(b, shot) {
@@ -1541,7 +1457,7 @@
         this.hud.clearCall();
         this.hud.card(null);
         this.input.unlock(); // so the mouse can reach the buttons
-        const who = this.inCareer ? this.match.mate : this.inn.bats[this.inn.other].name;
+        const who = this.match.mate;
         this.hud.ask({ who, says: r.says, left: this.reviews });
       }
       if (r.stage === 'ask') {
@@ -1569,7 +1485,7 @@
         this.sound.cheer(0.4);
         return this.finish(0, 'Not out', `${why[0].toUpperCase()}${why.slice(1)}. You keep your review`);
       }
-      if (verdict === 'out') (this.inCareer ? this.match : this.inn).reviews = this.reviews - 1;
+      if (verdict === 'out') this.match.reviews = this.reviews - 1;
       this.settle();
       this.wicket('lbw', 'Out', verdict === 'call' ? "Umpire's call. You keep your review" : 'Hitting the stumps. Review lost');
     }
@@ -1749,74 +1665,46 @@
 
     scoreBall(runs, how, four, six) {
       const n = this.inn;
-      const bat = n.bats[n.striker];
-      const bw = n.bowls.find((x) => x.b === this.bowler);
+      const m = this.match;
       n.balls++;
       n.runs += runs;
-      bat.runs += runs;
-      bat.balls++;
-      bat.fours += four ? 1 : 0;
       n.fours += four ? 1 : 0;
       n.sixes += six ? 1 : 0;
       if (six) n.longest = Math.max(n.longest, this.metres);
-      // In the short game it is just you, always on strike.
-      const solo = n.limit.balls < Infinity;
-      bw.runs += runs;
-      bw.balls++;
       n.recent.push(runs);
       n.over.push(how ? 'W' : runs ? String(runs) : '•');
+      m.bowl = this.bowler.name;
       if (how) {
         n.wkts++;
         const fielder = this.res && this.res.man && how === 'c' ? this.res.man.name : '';
-        bat.out = how === 'run out' ? 'run out' : how === 'c' ? `c ${fielder} b ${this.bowler.name}` : `${how} ${how === 'lbw' ? 'b ' : ''}${this.bowler.name}`;
-        if (how !== 'run out') bw.wkts++;
-        if (this.inCareer) {
-          this.match.bowl = this.bowler.name;
-          CK.Career.ball(this.match, runs, bat.out);
-        }
-        if (this.inCareer) this.saveCareer();
-        if (n.wkts >= n.limit.wkts) {
-          this.pending = () => this.endInnings();
-          this.hud.over(n.over);
-          return;
-        }
-        n.striker = n.next++;
-      } else if (runs % 2 && !solo) [n.striker, n.other] = [n.other, n.striker];
-      if (this.inCareer && !how) {
-        this.match.bowl = this.bowler.name;
-        CK.Career.ball(this.match, runs, '', four, six, this.metres);
+        CK.Career.ball(m, runs, how === 'run out' ? 'run out' : how === 'c' ? `c ${fielder} b ${this.bowler.name}` : `${how} ${how === 'lbw' ? 'b ' : ''}${this.bowler.name}`);
         this.saveCareer();
+        this.pending = () => this.endInnings();
+        this.hud.over(n.over);
+        return;
       }
-      const mile = [50, 100, 150, 200].find((m) => bat.runs >= m && bat.runs - runs < m);
-      if (mile && !how) {
+      CK.Career.ball(m, runs, '', four, six, this.metres);
+      this.saveCareer();
+      const mile = [50, 100, 150, 200].find((x) => n.runs >= x && n.runs - runs < x);
+      if (mile) {
         // The celebration comes once the ball is dead, before the next one.
-        this.mile = { kind: mile % 100 ? 'bat' : 'helmet', big: mile === 50 ? 'Fifty' : String(mile), small: `${bat.name}, off ${bat.balls} balls` };
+        this.mile = { kind: mile % 100 ? 'bat' : 'helmet', big: mile === 50 ? 'Fifty' : String(mile), small: `${this.career.name}, off ${n.balls} balls` };
         this.sound.cheer(1);
       }
-      this.hud.over(this.inCareer ? this.match.over : n.over);
-      if (n.balls >= n.limit.balls || (this.inCareer && CK.Career.ended(this.match))) this.pending = () => this.endInnings();
-      else if (this.inCareer) {
-        if (this.match.due) this.pending = () => {
-          const said = this.partnerBats();
-          const m = this.match;
-          const score = `${m.team} for ${m.wkts}`;
-          // Overnight the sky can change, which matters: cloud means swing.
-          const day = CK.TestMatch.dayDone(m);
-          const sky = [day, day + 1].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
-          const change = /Rain/.test(m.brk) ? ` ${plural(m.wet, 'over')} lost.` : m.brk === 'Stumps' && day < 5 && sky[0] !== sky[1] ? ` Tomorrow will be ${sky[1]}${sky[1] === 'cloudy' ? ', so expect swing' : ''}.` : '';
-          if (m.brk) this.hud.call(m.brk, `Day ${CK.TestMatch.dayDone(m)}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
-          else this.hud.call(score, said, '', 3000);
-          m.brk = '';
-          if (CK.Career.ended(this.match)) this.endInnings();
-        };
-      } else if (n.balls % 6 === 0)
-        this.pending = () => {
-          if (!solo) [n.striker, n.other] = [n.other, n.striker];
-          n.over = [];
-          this.changeEnds();
-          this.hud.over([]);
-          this.refresh();
-        };
+      this.hud.over(m.over);
+      if (CK.Career.ended(m)) this.pending = () => this.endInnings();
+      else if (m.due) this.pending = () => {
+        const said = this.partnerBats();
+        const score = `${m.team} for ${m.wkts}`;
+        // Overnight the sky can change, which matters: cloud means swing.
+        const day = CK.TestMatch.dayDone(m);
+        const sky = [day, day + 1].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
+        const change = /Rain/.test(m.brk) ? ` ${plural(m.wet, 'over')} lost.` : m.brk === 'Stumps' && day < 5 && sky[0] !== sky[1] ? ` Tomorrow will be ${sky[1]}${sky[1] === 'cloudy' ? ', so expect swing' : ''}.` : '';
+        if (m.brk) this.hud.call(m.brk, `Day ${CK.TestMatch.dayDone(m)}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
+        else this.hud.call(score, said, '', 3000);
+        m.brk = '';
+        if (CK.Career.ended(m)) this.endInnings();
+      };
     }
 
     // The balls you don't face, up to when you are next on strike.
@@ -1834,40 +1722,7 @@
 
     endInnings() {
       this.endReview();
-      if (this.inCareer) return this.endMatch();
-      this.showInnings(null);
-      $('sumNews').textContent = '';
-      $('sumWtc').hidden = $('sumSponsors').hidden = true;
-      $('sumPay').textContent = '';
-      $('sumForm').replaceChildren();
-      $('again').textContent = 'Bat again';
-      $('again').hidden = false;
-      $('back').textContent = 'Change settings';
-      const n = this.inn;
-      const short = n.limit.balls < Infinity;
-      const kept = this.opts.top;
-      const best = kept[this.opts.level] || 0;
-      const record = n.runs > best;
-      if (record) kept[this.opts.level] = n.runs;
-      this.save();
-      this.phase = 'summary';
-      this.input.unlock();
-      this.hud.hint('');
-      const mine = record && best ? ' Your best yet.' : best ? ` Your best is ${best}.` : '';
-      $('sumTotal').textContent = short ? `${n.runs} run${n.runs === 1 ? '' : 's'}` : n.declared ? `${n.runs} for ${n.wkts} declared` : `${n.runs} all out`;
-      $('sumNote').textContent = `${short ? `Off ${n.balls} ball${n.balls === 1 ? '' : 's'}` : `${Math.floor(n.balls / 6)}.${n.balls % 6} overs`} at ${this.level.name} level, with ${n.fours} four${n.fours === 1 ? '' : 's'} and ${n.sixes} six${n.sixes === 1 ? '' : 'es'}${n.longest ? `, the longest ${n.longest.toFixed(1)} m` : ''}.${mine}`;
-      $('sumTable').hidden = short;
-      $('sumCard').innerHTML = short ? '' : n.bats.map((b, i) => (b.balls || b.out || i === n.other || i === n.striker ? `<tr><td>${b.name}</td><td>${b.out || 'not out'}</td><td>${b.runs}</td><td>${b.balls}</td></tr>` : '')).join('');
-      // Nothing to save without a ball faced.
-      $('saveForm').hidden = !!this.players.me || !n.balls;
-      $('saveNote').textContent = '';
-      this.screen('summary');
-      this.offerUpdate();
-      this.board = 'score';
-      this.boardFor = null;
-      this.players.render();
-      if (n.balls) this.saveScore();
-      if (!this.players.me || !n.balls) this.loadBoard($('sumBoard'), 10);
+      this.endMatch();
     }
 
     refresh() {
@@ -1877,43 +1732,24 @@
         this.hud.board([['Balls', n.balls], ['Runs', n.runs], ['Middled', pct], ['Out', n.outs]], [[this.bowler.name, this.bowler.style, true]]);
         return;
       }
-      const n = this.inn;
-      const a = n.bats[n.striker];
-      const o = n.bats[n.other];
-      const w = n.bowls.find((x) => x.b === this.bowler);
-      if (this.inCareer) {
-        const m = this.match;
-        if (m.inns) {
-          const T = CK.TestMatch;
-          const lead = T.lead(m);
-          const overs = Math.ceil(T.left(m) / 6);
-          this.hud.board(
-            [['You', m.runs], [m.us, `${m.team}/${m.wkts}`], ['Overs left', overs]],
-            [[T.which(m), `Day ${T.day(m)}, ${T.session(m)}`, true],
-              m.target ? [`Chasing ${m.target}`, `${Math.max(0, m.target - m.team)} to win`, true]
-                : m.inns.length === 1 ? ['Batting first', `v ${m.against}`, true]
-                : lead ? [`${lead < 0 ? 'Behind' : 'Ahead of'} ${m.against}`, `by ${Math.abs(lead)}`, true] : ['Scores level', `v ${m.against}`, true],
-              ['With you', m.mate], [this.bowler.name, this.bowler.style]]
-          );
-          return;
-        }
+      const m = this.match;
+      if (m.inns) {
+        const T = CK.TestMatch;
+        const lead = T.lead(m);
+        const overs = Math.ceil(T.left(m) / 6);
         this.hud.board(
-          [['Runs', m.runs], ['Balls left', CK.Career.left(m)], ['Team', `${m.team}/${m.wkts}`]],
-          [m.target ? ['To win', `${Math.max(0, m.target - m.team)} more`, true] : ['Against', m.against, true], ['With you', m.mate], [this.bowler.name, this.bowler.style]]
-        );
-        return;
-      }
-      if (n.limit.balls < Infinity) {
-        const top = this.opts.top[this.opts.level];
-        this.hud.board(
-          [['Runs', n.runs], ['Wickets left', n.limit.wkts - n.wkts], ['Balls left', n.limit.balls - n.balls]],
-          [['Your best', top || '–', true], [this.bowler.name, this.bowler.style]]
+          [['You', m.runs], [m.us, `${m.team}/${m.wkts}`], ['Overs left', overs]],
+          [[T.which(m), `Day ${T.day(m)}, ${T.session(m)}`, true],
+            m.target ? [`Chasing ${m.target}`, `${Math.max(0, m.target - m.team)} to win`, true]
+              : m.inns.length === 1 ? ['Batting first', `v ${m.against}`, true]
+              : lead ? [`${lead < 0 ? 'Behind' : 'Ahead of'} ${m.against}`, `by ${Math.abs(lead)}`, true] : ['Scores level', `v ${m.against}`, true],
+            ['With you', m.mate], [this.bowler.name, this.bowler.style]]
         );
         return;
       }
       this.hud.board(
-        [['Total', n.runs], ['Wickets', n.wkts], ['Overs', `${Math.floor(n.balls / 6)}.${n.balls % 6}`]],
-        [[a.name, `${a.runs} (${a.balls})`, true], [o.name, `${o.runs} (${o.balls})`], [`${w.b.name}, ${w.b.style.toLowerCase()}`, `${w.wkts} for ${w.runs}`]]
+        [['Runs', m.runs], ['Balls left', CK.Career.left(m)], ['Team', `${m.team}/${m.wkts}`]],
+        [m.target ? ['To win', `${Math.max(0, m.target - m.team)} more`, true] : ['Against', m.against, true], ['With you', m.mate], [this.bowler.name, this.bowler.style]]
       );
     }
 
