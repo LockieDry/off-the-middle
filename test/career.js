@@ -65,6 +65,34 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   const t = C.open(c, CK.rng(3));
   check('and in Tests', t.pos === 0 && t.at && t.team === 0 && t.wkts === 0);
 }
+// Nobody is dropped from high in the order: they come down to No. 5 first.
+{
+  const inn = (r, s) => ({ s, r, b: 40, o: 'out', f: 1, x: 0, w: true, v: 'x', t: { r, b: 40, o: 'out', f: 0, x: 0 } });
+  const fall = (good) => {
+    const c = Object.assign(C.create('x', 'India'), { stage: 3 });
+    const play = (r) => {
+      c.log.push(inn(r, 3));
+      return C.review(c);
+    };
+    for (let i = 0; i < good; i++) play(60);
+    const from = C.order(c);
+    let n = 1;
+    let at = from;
+    while (!play(2)) {
+      n++;
+      at = C.order(c);
+    }
+    return [from, at, n].join();
+  };
+  // [where you bat, where you are dropped from, Tests it takes]
+  for (const [good, want] of [[0, '5,6,3'], [2, '4,5,3'], [4, '3,5,5'], [6, '2,5,7']]) if (fall(good) !== want) throw new Error(`falling after ${good} good Tests: ${fall(good)}, not ${want}`);
+}
+// A career saved under older rules keeps the levels it had, and goes on from there.
+{
+  const log = [[0, 95], [1, 3], [1, 4], [0, 40]].map(([s, r]) => ({ s, r, b: 40, o: 'out', f: 0, x: 0, w: false }));
+  const c = C.fromSaved({ id: 'a', name: 'x', country: 'India', stage: 0, since: 3, log });
+  if (c.log.map((i) => i.s).join() !== '0,1,1,0' || c.stage !== 0 || c.since !== 3) throw new Error('old levels were rewritten');
+}
 // Age: ten matches a year whatever the level, and which hand you bat with.
 {
   const check = (what, ok) => {

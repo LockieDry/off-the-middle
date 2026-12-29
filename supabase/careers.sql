@@ -74,6 +74,49 @@ language sql immutable set search_path = '' as $$
 $$;
 revoke all on function public.innings_ok(int, int, boolean, int, int, int) from public, anon, authenticated;
 
+-- Where in the order a player batted in a match at this level: order() in js/career.js,
+-- with `up` and `down` from STAGES. It goes by the matches before that one.
+create or replace function public.career_spot(p_career uuid, p_match int, p_stage int) returns int
+language plpgsql stable security definer set search_path = '' as $$
+declare
+  m record;
+  spot int := 5;
+  was int;
+  seen int[] := '{}';
+  total int;
+  more numeric;
+begin
+  for m in select i.match, i.stage, i.runs, i.runs2 from public.career_innings i where i.career = p_career and i.match < p_match order by i.match loop
+    if m.stage is distinct from was then
+      seen := '{}';
+      spot := 5;
+    end if;
+    was := m.stage;
+    seen := seen || m.runs;
+    if m.runs2 is not null then
+      seen := seen || m.runs2;
+    end if;
+    seen := seen[greatest(1, cardinality(seen) - 3):];
+    if cardinality(seen) = 4 then
+      -- Over four innings, so four times the runs an innings in STAGES. Ten more runs from
+      -- five innings for each year from 35 is eight from four.
+      more := 8 * greatest(0, 17 + m.match / 10 - 34);
+      total := seen[1] + seen[2] + seen[3] + seen[4];
+      if total >= 4 * (array[16, 20, 25, 30])[m.stage + 1] + more then
+        if spot > 2 then
+          spot := spot - 1;
+          seen := '{}';
+        end if;
+      elsif total < 4 * (array[6, 9, 12, 14])[m.stage + 1] + more and spot < 6 then
+        spot := spot + 1;
+        seen := '{}';
+      end if;
+    end if;
+  end loop;
+  return case when was is distinct from p_stage then 5 else spot end;
+end $$;
+revoke all on function public.career_spot(uuid, int, int) from public, anon, authenticated;
+
 -- Returns the level the player is at afterwards.
 drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean);
 drop function if exists public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric);
@@ -137,7 +180,8 @@ begin
   if c.stage < 3 and form >= (array[90, 115, 145])[c.stage + 1] + more then
     c.stage := c.stage + 1;
     c.since := p_match;
-  elsif c.stage > 0 and innings >= 5 and form < (array[0, 25, 35, 45])[c.stage + 1] + more then
+  elsif c.stage > 0 and innings >= 5 and form < (array[0, 25, 35, 45])[c.stage + 1] + more
+    and public.career_spot(c.id, p_match, c.stage) >= 5 then -- not from a place they have earned higher up
     c.stage := c.stage - 1;
     c.since := p_match;
   end if;
@@ -274,7 +318,7 @@ end $$;
 -- has it already or knows the password.
 create or replace function public.load_career(p_career uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'left', c.left_handed, 'log', coalesce((
+  select json_build_object('id', c.id, 'name', c.name, 'country', c.country, 'pass', c.pass is not null, 'deals', c.deals, 'left', c.left_handed, 'stage', c.stage, 'since', c.since, 'log', coalesce((
     select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', case when i.is_out then 'out' else '' end,
       'f', i.fours, 'x', i.sixes, 'w', i.won, 'e', i.sponsors, 'y', i.drawn,
       't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', case when i.is_out2 then 'out' else '' end, 'f', i.fours2, 'x', i.sixes2) end) order by i.match)

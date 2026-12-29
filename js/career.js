@@ -12,7 +12,7 @@
   const { clamp } = CK;
 
   // `need`: runs in the last five innings to be picked for the next level.
-  // `floor`: fewer than this in five innings and you are dropped.
+  // `floor`: fewer than this in five innings and you are dropped, if you bat at No. 5 or lower.
   // `up` and `down`: runs an innings, over your last four, to move up the order or slip down it.
   // `fee`: what you are paid for a match, in dollars.
   // `balls`: the most you can face in an innings (not in a five-day Test). `par`: an over from the others.
@@ -51,8 +51,9 @@
   // How far past your best you are: 0 up to FADE, 1 ten years later.
   C.fade = (c) => clamp((C.age(c) - FADE) / 10, 0, 1.2);
   // What the selectors want from five innings, at your age.
+  const extra = (matches) => MORE * Math.max(0, C.ageAfter(matches) - DOUBT + 1);
   C.want = function (c) {
-    const more = MORE * Math.max(0, C.age(c) - DOUBT + 1);
+    const more = extra(c.log.length);
     return { need: STAGES[c.stage].need + more, floor: STAGES[c.stage].floor + more };
   };
 
@@ -64,7 +65,10 @@
 
   // Your place in the order: you start at No. 5 in every new side, going up a level or down.
   // Runs in your last four innings, since you last moved, take you up a place, as far as
-  // opening (2), or down to No. 6. Like everything else it is worked out from the log.
+  // opening (2), or down to No. 6. Older players need more to go up and to stay put. Like
+  // everything else it is worked out from the log. Nobody is dropped from a place they have
+  // earned: a bad run has to take you back down to No. 5 first (`career_spot` in
+  // supabase/careers.sql works it out the same way, so change both together).
   const START = 5;
   const TOP = 2;
   const LOW = 6;
@@ -80,19 +84,21 @@
       seen = [...seen, ...both([m]).map((i) => i.r)].slice(-FEW);
       if (seen.length < FEW) return;
       const mean = seen.reduce((a, b) => a + b, 0) / FEW;
-      const to = mean >= STAGES[m.s].up ? Math.max(TOP, spot - 1) : mean < STAGES[m.s].down ? Math.min(LOW, spot + 1) : spot;
+      const more = extra(k + 1) / LAST;
+      const to = mean >= STAGES[m.s].up + more ? Math.max(TOP, spot - 1) : mean < STAGES[m.s].down + more ? Math.min(LOW, spot + 1) : spot;
       if (to !== spot) seen = [];
       spot = to;
     });
     // Just moved, and yet to play for them.
     return log.length && log[log.length - 1].s !== stage ? START : spot;
   };
+  C.safe = (c) => C.order(c) < START; // too high in the order to be dropped
   C.spotName = (spot) => (spot <= TOP ? 'opening' : `No. ${spot}`);
   // What it takes to go up a place, in words.
   C.orderNote = function (c) {
     const spot = C.order(c);
     if (spot <= TOP) return 'You open the batting.';
-    return `You bat at No. ${spot}. ${FEW * STAGES[c.stage].up} runs in four innings ${spot - 1 <= TOP ? 'and you open' : `moves you up to No. ${spot - 1}`}.`;
+    return `You bat at No. ${spot}. ${FEW * STAGES[c.stage].up + (FEW * extra(c.log.length + 1)) / LAST} runs in four innings ${spot - 1 <= TOP ? 'and you open' : `moves you up to No. ${spot - 1}`}.`;
   };
 
   C.stats = function (list) {
@@ -294,7 +300,9 @@
     const st = C.want(c);
     const form = C.form(c);
     const sum = form.reduce((a, b) => a + b, 0);
-    const move = sum >= st.need ? 1 : form.length >= LAST && sum < st.floor ? -1 : 0;
+    let move = sum >= st.need ? 1 : form.length >= LAST && sum < st.floor ? -1 : 0;
+    // Where you batted in the match just played, not where that match has moved you to.
+    if (move < 0 && C.safe({ log: c.log.slice(0, -1), stage: c.stage })) move = 0;
     if (move < 0 && !c.stage) c.done = true;
     else if (move) {
       c.stage += move;
@@ -331,10 +339,21 @@
     c.log = [];
     c.stage = c.since = 0;
     c.done = false;
-    for (const i of log) {
+    log.forEach((i, n) => {
+      // Matches already saved keep the level they were played at: the rules may have been
+      // different then.
+      const old = saved.log[n];
+      if (old && old.s >= 0 && old.s !== c.stage) {
+        c.stage = old.s;
+        c.since = n;
+      }
       c.log.push({ ...i, s: c.stage });
       C.review(c);
-    }
+      if (n === saved.log.length - 1 && saved.stage >= 0) {
+        c.stage = saved.stage;
+        c.since = saved.since;
+      }
+    });
     if (c.live && (c.done || c.live.stage !== c.stage)) c.live = null;
     return true;
   };

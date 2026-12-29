@@ -479,7 +479,7 @@
       const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : String(form[i]))));
       last.setAttribute('aria-label', 'Your last five innings');
       box.replaceChildren(goal, bar, last, make('p', 'order', C.orderNote(c)));
-      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
+      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', C.safe(c) ? 'You won\'t be dropped from this high in the order, but low scores move you down it' : `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
     }
 
     showCareer() {
