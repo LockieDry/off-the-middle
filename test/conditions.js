@@ -23,13 +23,13 @@ for (const host of C.COUNTRIES) {
   }
   console.log(`${host.padEnd(13)} cloudy ${pct(grey, 5 * n)} of days, rain in ${pct(wet, n)} of Tests, ${(lost / n).toFixed(0)} overs lost on average`);
 }
-// The Test shown in the menu is the one you get, and the final is at Lord's.
+// The Test shown in the menu is the one you get, and the final is in London.
 const c = Object.assign(C.create('x', 'Australia'), { stage: 3 });
 for (let k = 0; k < 60; k++) {
   const next = CK.Championship.view(c).next;
   const at = W.venue(c, next);
   const m = C.open(c, CK.rng(k + 1));
-  check('the ground promised', m.ground === at.ground && m.pitch === at.pitch && (!next.final || m.ground === 'Lord\'s'));
+  check('the ground promised', m.ground === at.ground && m.pitch === at.pitch && (!next.final || m.ground === 'London'));
   check('saves', JSON.stringify(JSON.parse(JSON.stringify(m))) === JSON.stringify(m));
   c.log.push({ s: 3, r: 40, b: 50, o: 'b', f: 1, x: 0, w: true });
   c.live = null;

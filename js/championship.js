@@ -1,8 +1,8 @@
-// The World Test Championship, run the way the real one is. Nine teams each play six
+// The Test Championship, run the way the real one is. Nine teams each play six
 // series in two years, three at home and three away, of two to five Tests. A win is worth
 // 12 points, a tie 6 and a draw 4, and points are lost for slow over rates. Teams play
 // different numbers of Tests, so the table goes by the percentage of possible points won.
-// The top two meet in a one-off final at Lord's, and a drawn final is shared.
+// The top two meet in a one-off final in London, and a drawn final is shared.
 //
 // Nothing here is saved. It is all worked out again from the career's log, so it is the
 // same on every device. Changing the numbers or the order random numbers are used in
@@ -126,7 +126,7 @@
         if (x.ded[us]) news.push(`${us} lose ${x.ded[us]} point${x.ded[us] === 1 ? '' : 's'} for a slow over rate.`);
         const rows = W.table(y.tests, at);
         const p = rows.findIndex((r) => r.team === us);
-        news.push(`${us} ${last ? 'finish' : 'are'} ${nth(p + 1)} in the World Test Championship, on ${rows[p].pct.toFixed(1)}%.`);
+        news.push(`${us} ${last ? 'finish' : 'are'} ${nth(p + 1)} in the Test Championship, on ${rows[p].pct.toFixed(1)}%.`);
       }
       // The final.
       const rows = W.table(y.tests);
@@ -135,20 +135,20 @@
       let win = '';
       if (a === us || b === us) {
         const them = a === us ? b : a;
-        if (k >= log.length) return { years: years(n), rows, next: { against: them, home: false, nth: 1, of: 1, final: true }, champions: null, news: [...news, `They will play ${them} in the final at Lord's.`] };
+        if (k >= log.length) return { years: years(n), rows, next: { against: them, home: false, nth: 1, of: 1, final: true }, champions: null, news: [...news, `They will play ${them} in the final in London.`] };
         const played = log[k++];
         if (played.s === 3) res = a === us ? mine(played) : FLIP[mine(played)];
         win = res === 'w' ? a : res === 'l' ? b : '';
-        news = [win === us ? `${us} are world Test champions!` : win ? `${win} are world Test champions. ${us} are runners-up.` : `The final ends level, so ${us} and ${them} share the World Test Championship.`];
+        news = [win === us ? `${us} are Test champions!` : win ? `${win} are Test champions. ${us} are runners-up.` : `The final ends level, so ${us} and ${them} share the Test Championship.`];
       } else {
         win = res === 'w' ? a : res === 'l' ? b : '';
-        news.push(win ? `${win} beat ${win === a ? b : a} in the final at Lord's to be world Test champions.` : `${a} and ${b} share the championship after a level final at Lord's.`);
+        news.push(win ? `${win} beat ${win === a ? b : a} in the final in London to be Test champions.` : `${a} and ${b} share the championship after a level final in London.`);
       }
       done = { years: years(n), rows, champions: win ? [win] : [a, b], news: inIt ? news : [] };
     }
   };
 
-  W.about = (x, ground) => (x.final ? 'World Test Championship final, Lord\'s' : `${nth(x.nth)} Test of ${x.of}, ${ground || (x.home ? 'at home' : 'away')}`);
+  W.about = (x, ground) => (x.final ? 'Test Championship final, London' : `${nth(x.nth)} Test of ${x.of}, ${ground || (x.home ? 'at home' : 'away')}`);
 
   CK.Championship = W;
   if (typeof module !== 'undefined') module.exports = CK;

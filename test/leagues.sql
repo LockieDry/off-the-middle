@@ -123,14 +123,73 @@ begin
   assert public.join_league(cat, code2) ->> 'error' like 'Too many wrong codes%';
 end $$;
 
+-- Names, reports, hiding people and deleting an account.
+do $$
+declare
+  eve uuid; fay uuid; gus uuid; l uuid; c uuid; code text; n text; j json;
+begin
+  foreach n in array array['Harshit', 'Wankhede', 'Scunthorpe CC', 'Pakistan Pete', 'Dickson', 'Hancock', 'Nazir', 'Ashita', 'Cooney', 'Raper', 'Grapes', 'Cumming', 'Nigel', 'Niger Ian',
+    'Bambalam', 'Oliver Bennet', 'L McEvoy Jr', 'Analise', '1st XI', 'Hitchcock', 'Assam', 'Basit', 'Thursday Nets', 'Shitole', 'Mishit', 'Pussell', 'Paedar'] loop
+    assert not public.rude(n), n || ' is a fair name';
+  end loop;
+  foreach n in array array['fuck', 'F.U.C.K', 'fuuuck off', 'Sh1t', 's h i t', 'wanker', 'a wanker XI', 'C*u*n*t', 'n1gger', 'B1tch', 'mr dickhead', 'R@pist', 'Paki', 'Hitler'] loop
+    assert public.rude(n), n || ' got through';
+  end loop;
+  perform pg_temp.fails($q$select public.sign_up('Sh1t', 'secret1')$q$, 'That name can''t be used%');
+  perform pg_temp.fails($q$select public.start_career('wanker', 'India')$q$, 'That name can''t be used%');
+
+  eve := public.sign_up('Eve', 'secret1') ->> 'id';
+  fay := public.sign_up('Fay', 'secret2') ->> 'id';
+  gus := public.sign_up('Gus', 'secret3') ->> 'id';
+  perform pg_temp.fails(format('select public.make_league(%L, %L)', eve, 'wankers'), 'That name can''t be used%');
+  l := public.make_league(eve, 'Evening');
+  perform pg_temp.fails(format('select public.rename_league(%L, %L, %L)', eve, l, 'F u c k'), 'That name can''t be used%');
+  code := public.my_leagues(eve) -> 0 ->> 'code';
+
+  -- hiding: only for whoever asked, and it keeps them out of leagues you run
+  assert public.hide_player(eve, 'gus') and public.hide_player(eve, 'GUS'), 'twice is fine';
+  assert not public.hide_player(eve, 'Eve') and not public.hide_player(eve, 'Nobody Here');
+  assert public.my_player(eve) -> 'hidden' ->> 0 = 'Gus' and json_array_length(public.my_player(gus) -> 'hidden') = 0;
+  assert public.join_league(gus, code) ->> 'error' like 'No league%';
+  assert public.hide_player(eve, 'Gus', false);
+  assert json_array_length(public.my_player(eve) -> 'hidden') = 0;
+  assert public.join_league(gus, code) ->> 'league' = l::text;
+  assert public.join_league(fay, code) ->> 'league' = l::text;
+  perform public.hide_player(gus, 'Eve');
+
+  assert public.send_report(gus, 'player', 'Eve') and public.send_report(gus, 'player', 'eve') and public.send_report(eve, 'league', 'Evening');
+  assert (select count(*) from public.reports) = 2;
+  perform pg_temp.fails(format('select public.send_report(%L, %L, %L)', gen_random_uuid(), 'player', 'Eve'), 'Log in again%');
+  perform pg_temp.fails(format('select public.send_report(%L, %L, %L)', gus, 'ground', 'Eve'), 'That can''t be%');
+
+  -- deleting takes everything, needs the password, and hands the league on
+  c := public.begin_career(eve, 'India');
+  update public.careers set created_at = now() - interval '1 day' where id = c;
+  perform public.save_match(c, 1, 30, 40, true, 3, 1, true, 80, 0);
+  perform public.retire_career(c);
+  c := public.begin_career(eve, 'India');
+  insert into public.scores (name, level, runs, balls) values ('eve', 'club', 10, 20);
+  assert public.delete_player(eve, 'wrong') ->> 'error' = 'That isn''t your password';
+  assert public.my_player(eve) is not null;
+  assert (public.delete_player(eve, 'secret1') ->> 'deleted')::boolean;
+  assert public.my_player(eve) is null and public.load_career(c) is null;
+  assert not exists (select 1 from public.careers where lower(name) = 'eve') and not exists (select 1 from public.scores where lower(name) = 'eve');
+  assert json_array_length(public.player_page('Eve') -> 'careers') = 0;
+  assert not exists (select 1 from public.reports) and not exists (select 1 from public.hidden_players);
+  assert not exists (select 1 from public.career_misses where name = 'eve');
+  assert (select owner from public.leagues where id = l) in (fay, gus) and json_array_length(public.my_leagues(gus) -> 0 -> 'members') = 2, 'league not handed on';
+  assert public.my_player(fay) is not null;
+  assert public.sign_up('Eve', 'secret9') ->> 'id' is not null, 'the name is free again';
+end $$;
+
 -- What the browser may and may not touch.
 do $$
 declare t text; f text;
 begin
-  foreach t in array array['players', 'leagues', 'league_members', 'career_misses', 'careers', 'career_innings', 'scores', 'attempts'] loop
+  foreach t in array array['players', 'leagues', 'league_members', 'career_misses', 'careers', 'career_innings', 'scores', 'attempts', 'hidden_players', 'reports'] loop
     assert not has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete'), t;
   end loop;
-  foreach f in array array['check_password(text,text)', 'league_names(uuid,uuid)', 'my_leagues(uuid)', 'career_hash(text)', 'new_code()', 'new_career(text,text)', 'name_taken(text)'] loop
+  foreach f in array array['check_password(text,text)', 'league_names(uuid,uuid)', 'my_leagues(uuid)', 'career_hash(text)', 'new_code()', 'new_career(text,text)', 'name_taken(text)', 'rude(text)'] loop
     assert not has_function_privilege('anon', 'public.' || f, 'execute'), f;
   end loop;
 end $$;

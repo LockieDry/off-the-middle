@@ -27,7 +27,7 @@
     Afghanistan: { at: [['Abu Dhabi', 'flat'], ['Sharjah', 'dusty']], cloud: 0.05, rain: 0.01 },
     Australia: { at: [['Perth', 'bouncy'], ['Adelaide', 'flat'], ['Brisbane', 'bouncy'], ['Melbourne', 'fair'], ['Sydney', 'dusty']], cloud: 0.2, rain: 0.06 },
     Bangladesh: { at: [['Mirpur', 'dusty'], ['Chattogram', 'slow']], cloud: 0.25, rain: 0.1 },
-    England: { at: [['Leeds', 'green'], ['Lord\'s', 'green'], ['Birmingham', 'fair'], ['Manchester', 'bouncy'], ['The Oval', 'flat']], cloud: 0.55, rain: 0.16 },
+    England: { at: [['Leeds', 'green'], ['London', 'green'], ['Birmingham', 'fair'], ['Manchester', 'bouncy'], ['Nottingham', 'flat']], cloud: 0.55, rain: 0.16 },
     India: { at: [['Chennai', 'dusty'], ['Mumbai', 'bouncy'], ['Ahmedabad', 'dusty'], ['Kolkata', 'fair'], ['Delhi', 'slow']], cloud: 0.12, rain: 0.03 },
     Ireland: { at: [['Dublin', 'green'], ['Belfast', 'green']], cloud: 0.6, rain: 0.2 },
     'New Zealand': { at: [['Christchurch', 'green'], ['Wellington', 'green'], ['Hamilton', 'flat']], cloud: 0.45, rain: 0.13 },
@@ -44,7 +44,7 @@
   W.venue = function (c, next) {
     const host = next.final ? 'England' : next.home ? c.country : next.against;
     const at = HOME[host].at;
-    const [ground, pitch] = next.final ? at.find(([g]) => g === 'Lord\'s') : at[c.log.length % at.length];
+    const [ground, pitch] = next.final ? at.find(([g]) => g === 'London') : at[c.log.length % at.length];
     return { ground, pitch, host };
   };
 

@@ -40,6 +40,31 @@ how to reset a forgotten one. A career in progress is kept in the player's own b
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
 
+## Looking after names
+
+Rude names are refused when they're chosen (`rude()` in `supabase/players.sql`). Players
+can hide each other, and report a name from the bottom of a player's page or in a league.
+Apple expects reports to be looked at promptly. In the Supabase SQL editor:
+
+    select kind, about, count(*), max(at) from public.reports where not done group by 1, 2 order by 3 desc;
+
+To change a player's name, change it in both places, then mark the report done:
+
+    update public.players set name = 'Player 27' where lower(name) = 'the name';
+    update public.careers set name = 'Player 27' where lower(name) = 'the name';
+    update public.reports set done = true where lower(about) = 'the name';
+
+For a league it's `public.leagues` and only the one place.
+
+## The iPhone app
+
+`ios/StickyWicket.xcodeproj` is this same game with a thin native layer: the build copies
+`index.html`, `css`, `js` and `img` into the app, so it opens without a connection. The
+two sides only talk through `js/app.js` and `ios/App/GameController.swift` (taps in the
+hand and the share sheet). `privacy.html` and `support.html` are the pages the App Store
+asks for. Two things must never change once it's out: the bundle identifier, and the
+address in `ios/App/GameFiles.swift`, which saved careers belong to.
+
 ## How batting works
 
 There are no shot buttons. The bat's sweet spot (the ring) follows the mouse,
@@ -76,7 +101,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Full scorecards | `mark()` in `js/testmatch.js` for the figures, `js/scorecard.js` for the page |
 | Tests (five days of 90 overs) and State matches (four of 96): time, scoring, follow-ons, declarations | `TEST` and `STATE` in `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
 | Pitches, Test grounds, cloud and rain | `js/conditions.js` (check with `PITCH=green CLOUD=1 node test/sim.js test`) |
-| World Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
+| Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
 | Bat raise for 50, helmet off for 100, and how long they last | `SALUTE` and `drawSalute` in `js/figures.js` |
 | Match fees and sponsor payments | `fee` in `js/career.js` and `PAY` in `js/sponsors.js`, and the same numbers in `supabase/careers.sql` |

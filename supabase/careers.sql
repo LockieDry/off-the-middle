@@ -109,6 +109,9 @@ begin
   if char_length(who) not between 1 and 16 then
     raise exception 'Names need 1 to 16 characters';
   end if;
+  if public.rude(who) then
+    raise exception 'That name can''t be used. Pick another';
+  end if;
   if public.name_taken(who) then
     raise exception 'That name is taken';
   end if;

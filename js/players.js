@@ -29,6 +29,7 @@
         this.me = JSON.parse(localStorage.getItem(STORE) || 'null');
       } catch (e) { /* storage blocked: log in each time */ }
       if (this.me) this.leagues = this.me.leagues || [];
+      this.hidden = (this.me && this.me.hidden) || []; // names you've asked not to see
       this.code = (new URLSearchParams(location.search).get('league') || '').slice(0, 12);
 
       $('lNew').addEventListener('click', () => this.joining(false));
@@ -69,7 +70,7 @@
 
     keep() {
       try {
-        if (this.me) localStorage.setItem(STORE, JSON.stringify({ id: this.me.id, name: this.me.name, leagues: this.leagues }));
+        if (this.me) localStorage.setItem(STORE, JSON.stringify({ id: this.me.id, name: this.me.name, leagues: this.leagues, hidden: this.hidden }));
         else localStorage.removeItem(STORE);
       } catch (e) { /* storage blocked */ }
     }
@@ -79,6 +80,7 @@
       const had = this.leagues.map((l) => l.id);
       this.me = { id: p.id, name: p.name };
       this.leagues = p.leagues;
+      this.hidden = p.hidden || [];
       this.game.opts.name = p.name;
       // Boards open on your own league, and on the newest one you join.
       const news = p.leagues.filter((l) => !had.includes(l.id));
@@ -103,9 +105,12 @@
           // A career begun on another device.
           if (!g.career && p.career && g.phase === 'menu') await this.fetchCareer(p.career);
         } else if (this.me) {
-          this.me = null;
-          this.leagues = [];
-          this.keep();
+          // The account was deleted on another device, and its career went with it.
+          this.logOut();
+          if (g.career && g.career.pass && g.phase === 'menu') {
+            g.career = null;
+            g.saveCareer();
+          }
         }
       } catch (e) { /* offline: carry on with what this device remembers */ }
       if (g.phase === 'menu') g.sync();
@@ -174,6 +179,7 @@
     logOut() {
       this.me = null;
       this.leagues = [];
+      this.hidden = [];
       this.open = null;
       delete this.game.opts.league;
       $('leagueNote').textContent = '';
@@ -286,6 +292,7 @@
     async share(l, note = $('leagueNote')) {
       const url = this.link(l);
       const text = `Join ${l.name} on Sticky Wicket`;
+      if (CK.App.share(text, url)) return;
       if (navigator.share && this.game.input.touch) {
         try {
           return await navigator.share({ title: 'Sticky Wicket', text, url });
@@ -344,7 +351,7 @@
       if (!open) return li;
       const note = $('leagueNote');
       const people = make('ul');
-      for (const name of l.members) {
+      for (const name of l.members.filter((n) => !this.hides(n))) {
         const p = make('li', name);
         const mine = name.toLowerCase() === this.me.name.toLowerCase();
         if (l.mine && !mine) p.append(this.twice('Remove', 'Sure?', () => this.act(note, () => CK.Scores.removeMember(this.me.id, l.id, name), `${name} is out of ${l.name}. The invite link has changed.`)));
@@ -362,15 +369,60 @@
           this.act(note, () => CK.Scores.renameLeague(this.me.id, l.id, box.value), 'Renamed.');
         });
         li.append(form);
-      }
+      } else li.append(this.reporter('league', l.name, note));
       li.append(this.twice(`Leave ${l.name}`, l.members.length > 1 ? 'Click again to leave' : 'Click again to close this league', () => this.act(note, () => CK.Scores.leaveLeague(this.me.id, l.id), `You've left ${l.name}.`), 'plain'));
       return li;
+    }
+
+    // ---- names you'd rather not see -------------------------------------------------
+    hides(name) {
+      return this.hidden.some((n) => n.toLowerCase() === name.toLowerCase());
+    }
+
+    async hide(name, on, note) {
+      if (!(await this.act(note, () => CK.Scores.hidePlayer(this.me.id, name, on), on ? `You won't see ${name} any more. To undo it, go to Account in the menu.` : ''))) return;
+      this.game.boardFor = null;
+      if (this.game.reading) this.tools(name, note.textContent);
+      else this.game.sync();
+    }
+
+    reporter(kind, name, note) {
+      return this.twice('Report this name', `Report ${name}? Click again`, async (b) => {
+        try {
+          await CK.Scores.report(this.me.id, kind, name);
+          note.textContent = 'Thanks. We\'ll look at it.';
+          b.hidden = true;
+        } catch (e) {
+          note.textContent = why(e);
+        }
+      }, 'plain');
+    }
+
+    // Under someone else's page.
+    tools(name, said = '') {
+      const box = $('bioTools');
+      box.replaceChildren();
+      if (!this.me || name.toLowerCase() === this.me.name.toLowerCase()) return;
+      const note = make('p', said, 'note');
+      note.setAttribute('role', 'status');
+      const on = this.hides(name);
+      box.append(button(on ? 'Show this player again' : 'Hide this player', () => this.hide(name, !on, note)), this.reporter('player', name, note), note);
+    }
+
+    // On the account sheet, to undo it.
+    showHidden() {
+      $('hiddenBox').hidden = !this.me || !this.hidden.length;
+      $('hiddenList').replaceChildren(...this.hidden.map((name) => {
+        const li = make('li', name);
+        li.append(button('Show again', () => this.hide(name, false, $('passNote')), ''));
+        return li;
+      }));
     }
 
     // Two clicks, because it can't be undone from here.
     twice(text, sure, go, cls = '') {
       const b = button(text, () => {
-        if (b.dataset.sure) return go();
+        if (b.dataset.sure) return go(b);
         b.dataset.sure = 1;
         b.textContent = sure;
       }, cls);
@@ -382,7 +434,7 @@
       const l = this.league;
       if (!l || rows.length >= 50) return '';
       const on = new Set(rows.map((r) => r.name.toLowerCase()));
-      const out = l.members.filter((n) => !on.has(n.toLowerCase()));
+      const out = l.members.filter((n) => !on.has(n.toLowerCase()) && !this.hides(n));
       if (!out.length) return '';
       return `${key === 'sixes' ? 'No six yet' : 'Yet to finish a career match'}: ${out.join(', ')}.`;
     }

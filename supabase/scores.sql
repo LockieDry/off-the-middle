@@ -91,6 +91,9 @@ begin
   if char_length(who) not between 1 and 16 then
     raise exception 'Names need 1 to 16 characters';
   end if;
+  if p_player is null and public.rude(who) then
+    raise exception 'That name can''t be used. Pick another';
+  end if;
   select * into a from public.attempts where id = p_attempt for update;
   if not found or a.used then
     raise exception 'That innings has already been saved';

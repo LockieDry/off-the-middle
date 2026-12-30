@@ -275,6 +275,34 @@
         this.boardFor = null;
         putAway();
       });
+      $('goDelete').addEventListener('click', () => {
+        this.deleting = !this.deleting;
+        this.showCareer();
+        if (this.deleting) $('delPass').focus();
+      });
+      $('deleteForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const note = $('deleteNote');
+        if (!$('delPass').value) return (note.textContent = 'Type your password.');
+        $('delBtn').disabled = true;
+        note.textContent = 'Deleting…';
+        try {
+          await this.sending;
+          const got = await CK.Scores.deletePlayer(this.players.me.id, $('delPass').value);
+          if (got.error) return (note.textContent = `${got.error}.`);
+          this.deleting = false;
+          this.players.logOut();
+          this.opts.name = '';
+          save();
+          $('lName').value = '';
+          this.boardFor = null;
+          putAway();
+        } catch (e) {
+          note.textContent = e.refused ? `${e.message}.` : "Can't reach the database right now. Check your connection and try again.";
+        } finally {
+          $('delBtn').disabled = false;
+        }
+      });
       twice('retire', () => `Really end ${this.career.name}'s career for good? Click again to retire`, async () => {
         const c = this.career;
         if (c.id) {
@@ -350,7 +378,7 @@
       this.placed = true;
       say(l.name, plural(l.members.length, 'player'));
       try {
-        const rows = await CK.Scores.careers(100, { player: me.id, league: l.id });
+        const rows = (await CK.Scores.careers(100, { player: me.id, league: l.id })).filter((r) => !this.players.hides(r.name));
         const now = this.players.league || this.players.leagues[0];
         if (!now || now.id !== l.id) return;
         const i = rows.findIndex((r) => r.name.toLowerCase() === me.name.toLowerCase());
@@ -546,7 +574,11 @@
       $('moreName').textContent = me ? me.name : c ? c.name : 'Menu';
       $('moreSide').textContent = '';
       $('passNote').textContent = '';
-      $('newPass').value = '';
+      $('newPass').value = $('delPass').value = $('deleteNote').textContent = '';
+      $('goDelete').hidden = !me;
+      $('goDelete').textContent = this.deleting ? 'Keep my account' : 'Delete my account';
+      $('deleteForm').hidden = !me || !this.deleting;
+      this.players.showHidden();
       $('passForm').hidden = me ? !this.changing : !c;
       $('passUser').value = me ? me.name : c ? c.name : '';
       $('passWhy').textContent = this.changing ? 'New password, at least 6 characters' : 'Set a password to play on any device and join leagues. At least 6 characters, and not one you use elsewhere.';
@@ -711,7 +743,7 @@
       }));
     }
 
-    // The World Test Championship table, with what just happened above it.
+    // The Test Championship table, with what just happened above it.
     showWtc(box, v) {
       const us = this.career.country;
       const news = document.createElement('p');
@@ -723,7 +755,7 @@
       }
       news.textContent = said.join(' ');
       const table = document.createElement('table');
-      table.createCaption().textContent = `World Test Championship ${v.years}${v.champions ? ', final table' : ''}`;
+      table.createCaption().textContent = `Test Championship ${v.years}${v.champions ? ', final table' : ''}`;
       const head = table.createTHead().insertRow();
       for (const h of ['', 'M', 'W', 'L', 'D', 'T', 'Ded', 'Pts', 'PCT']) {
         const th = document.createElement('th');
@@ -856,8 +888,10 @@
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
-        const rows = await (rich ? CK.Scores.earnings(n, who) : sixes ? CK.Scores.sixes(n, who) : CK.Scores.careers(n, who));
+        const ask = Math.min(100, n + this.players.hidden.length); // some may not be shown
+        const all = await (rich ? CK.Scores.earnings(ask, who) : sixes ? CK.Scores.sixes(ask, who) : CK.Scores.careers(ask, who));
         if (at !== this.boardAt) return;
+        const rows = all.filter((r) => !this.players.hides(r.name)).slice(0, n);
         note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
         const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
@@ -908,6 +942,7 @@
         box.replaceChildren(h, p);
       };
       say('Loading…');
+      this.players.tools(name);
       this.screen('player');
       $('player').scrollTop = 0;
       $('bioBack').focus({ preventScroll: true });
@@ -1353,7 +1388,7 @@
     }
 
     onHit(hit) {
-      if (this.input.touch && navigator.vibrate) navigator.vibrate(hit.commit > 0.5 ? 18 : 8);
+      if (this.input.touch) CK.App.buzz(hit.commit);
       const b = this.ball;
       this.hit = hit;
       this.path = CK.simulateHit(hit.p, hit.out);

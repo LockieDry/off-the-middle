@@ -98,6 +98,7 @@ button { font: inherit; color: var(--cream); background: var(--board-2); border:
 button:hover { border-color: rgba(240, 233, 210, .45); }
 button.on { background: var(--cream); color: var(--board); }
 button:focus-visible, input:focus-visible { outline: 2px solid var(--willow); outline-offset: 2px; }
+.touch [data-close]:focus-visible { outline: none; } /* focused for screen readers, not picked */
 .go { display: block; width: 100%; margin-top: 22px; padding: 13px; font-size: 21px; font-weight: 600; background: var(--orange); color: var(--board); }
 .go:hover { background: #f2a544; }
 .plain { display: block; width: 100%; margin-top: 8px; }
@@ -137,7 +138,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #newCareer, #loginForm { margin-top: 14px; }
 #loginForm .go { margin-top: 12px; }
 /* An iPhone zooms in on any field with text under 16px. */
-#lName, #cCountry, #lPass, #newPass, #leaguePage input { width: 210px; font: inherit; font-size: 16px; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
+#lName, #cCountry, #lPass, #newPass, #delPass, #leaguePage input { width: 210px; font: inherit; font-size: 16px; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
 #cSide { margin: 0; color: var(--dim); font-size: 15px; }
 #cTitle { margin: 1px 0 0; font-size: 30px; line-height: 1.1; color: var(--cream); }
 #cLive { margin: 6px 0 0; line-height: 1.35; color: var(--willow); }
@@ -230,10 +231,16 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .sponsors .deals button:hover { border-color: var(--willow); }
 .sponsors .deals canvas { width: 100%; height: auto; }
 .sponsors .deals small { color: var(--dim); font-size: 14px; }
-#passForm { margin-top: 14px; padding: 12px 14px; background: var(--board-2); border-radius: 4px; font-size: 15px; }
-#passForm div { display: flex; gap: 8px; margin-top: 8px; }
-#passForm input { flex: 1; min-width: 0; font-size: 16px; }
+#deleteForm, #passForm { margin-top: 14px; padding: 12px 14px; background: var(--board-2); border-radius: 4px; font-size: 15px; }
+#deleteForm div, #passForm div { display: flex; gap: 8px; margin-top: 8px; }
+#deleteForm input, #passForm input { flex: 1; min-width: 0; font-size: 16px; }
 #passForm button { background: var(--orange); color: var(--board); min-height: 40px; }
+#deleteForm button { background: var(--red); min-height: 40px; }
+#hiddenList { margin: 0; padding: 0; list-style: none; }
+#hiddenList li { display: flex; justify-content: space-between; align-items: center; padding: 4px 0; }
+#bioTools:not(:empty) { margin-top: 26px; padding-top: 14px; border-top: 1px solid rgba(240, 233, 210, .14); }
+.small { display: flex; justify-content: center; gap: 22px; margin: 16px 0 0; font-size: 15px; }
+.small a { padding: 8px 4px; color: var(--dim); }
 #passNote:empty, #cNote:empty, #lNote:empty, #lHelp:empty, #leagueNote:empty, #inviteNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
 #cMoney, #sumPay { margin-top: 10px; margin-bottom: 0; font-size: 15px; }
 #cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }

@@ -40,6 +40,28 @@ create table if not exists public.career_misses (
 );
 create index if not exists career_misses_at on public.career_misses (at);
 
+-- Names somebody has asked not to see. Kept here so it follows them to other devices.
+create table if not exists public.hidden_players (
+  player uuid not null references public.players (id) on delete cascade,
+  hidden uuid not null references public.players (id) on delete cascade,
+  primary key (player, hidden)
+);
+-- Names people have complained about. To see what is waiting:
+--   select kind, about, count(*), max(at) from public.reports where not done group by 1, 2 order by 3 desc;
+-- To act on one, see "Looking after names" in the README.
+create table if not exists public.reports (
+  id bigint generated always as identity primary key,
+  kind text not null check (kind in ('player', 'league')),
+  about text not null check (char_length(about) between 1 and 24),
+  reporter uuid references public.players (id) on delete set null,
+  at timestamptz not null default now(),
+  done boolean not null default false
+);
+create unique index if not exists reports_once on public.reports (kind, lower(about), reporter) where not done;
+
+alter table public.hidden_players enable row level security;
+alter table public.reports enable row level security;
+revoke all on public.hidden_players, public.reports from anon, authenticated;
 alter table public.players enable row level security;
 alter table public.leagues enable row level security;
 alter table public.league_members enable row level security;
@@ -59,6 +81,23 @@ begin
   end if;
   return extensions.crypt(p_password, extensions.gen_salt('bf', 8));
 end $$;
+
+-- Is this a name nobody should have to read? Only asked when a name is chosen, so it can't
+-- lock anyone out. Some rude words are inside real names (Harshit, Wankhede, Scunthorpe,
+-- Pakistan), so those only count as words of their own.
+create or replace function public.rude(p_text text) returns boolean
+language sql immutable set search_path = '' as $$
+  with a as (
+    select replace(translate(lower(coalesce(p_text, '')), '013457@$!|áàâäãéèêëíìîïóòôöõúùûü', 'oieastasiiaaaaaeeeeiiiiooooouuuu'), 'scunthorpe', '') as t
+  ), b as (
+    select regexp_replace(t, '[^a-z]+', ' ', 'g') as words, regexp_replace(t, '[^a-z]+', '', 'g') as run from a
+  ), c as (
+    select words, run, '(s+h+i+t+(e|s|ty|head)?|bullshit|wank(er|ers|ing|s)?|twats?|rap(e|es|ed|ist|ists)|paki(s)?|coons?|nazis?|porn(o|hub)?|p(a)?edos?|kikes?|spics?|chinks?|gooks?|wogs?|abos?|boongs?|trann(y|ies)|jizz|cum|cock(s|sucker)?|dick(s|head|heads)?|puss(y|ies)|arse|anal|isis|kkk)' as whole from b
+  )
+  select run ~ '(f+u+c+k+|f+u+k+(e+r+|i+n+g*|y+o*u+)|c+u+n+t+|k+u+n+t+|n+i+g{2,}(e+r+|a+|u+h+)|f+a+g{2,}(o+t+|s+)|m+o+t+h+e+r+f+|b+i+t+c+h+|w+h+o+r+e+|s+l+u+t+|r+e+t+a+r+d+|p+e+n+i+s+|v+a+g+i+n+a+|a+s+s+h+o+l+e+|a+r+s+e+h+o+l+e+|k+a+f+f+i+r+|p+a*e+d+o+p+h+|h+i+t+l+e+r+)'
+    or words ~ ('\m' || whole || '\M') or run ~ ('^' || whole || '$')
+  from c
+$$;
 
 create or replace function public.name_taken(p_name text) returns boolean
 language sql stable set search_path = '' as $$
@@ -81,6 +120,7 @@ create or replace function public.my_player(p_player uuid) returns json
 language plpgsql stable security definer set search_path = '' as $$
 begin
   return (select json_build_object('id', p.id, 'name', p.name, 'leagues', public.my_leagues(p.id),
+    'hidden', (select coalesce(json_agg(q.name order by lower(q.name)), '[]'::json) from public.hidden_players h join public.players q on q.id = h.hidden where h.player = p.id),
     'career', (select c.id from public.careers c where c.player = p.id and not c.retired))
     from public.players p where p.id = p_player);
 end $$;
@@ -94,6 +134,9 @@ declare
 begin
   if char_length(who) not between 1 and 16 then
     raise exception 'Names need 1 to 16 characters';
+  end if;
+  if public.rude(who) then
+    raise exception 'That name can''t be used. Pick another';
   end if;
   perform pg_advisory_xact_lock(hashtext(lower(who)));
   if public.name_taken(who)
@@ -183,6 +226,9 @@ begin
   if char_length(public.career_name(p_name)) not between 1 and 24 then
     raise exception 'League names need 1 to 24 characters';
   end if;
+  if public.rude(p_name) then
+    raise exception 'That name can''t be used. Pick another';
+  end if;
   return public.career_name(p_name);
 end $$;
 
@@ -224,7 +270,8 @@ begin
     return json_build_object('error', 'Too many wrong codes. Try again in 15 minutes');
   end if;
   select * into l from public.leagues where code = upper(trim(p_code)) for update;
-  if not found then
+  -- Someone the person running it has hidden is told the same as with a wrong code.
+  if not found or exists (select 1 from public.hidden_players where player = l.owner and hidden = p_player) then
     insert into public.career_misses (name) values ('league ' || p_player);
     return json_build_object('error', 'No league has that code. Ask for a new link');
   end if;
@@ -289,11 +336,88 @@ begin
   return true;
 end $$;
 
-revoke all on function public.career_name(text), public.career_hash(text), public.name_taken(text), public.check_password(text, text),
+-- ---- looking after people -------------------------------------------------------
+create or replace function public.hide_player(p_player uuid, p_name text, p_hide boolean default true) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  other uuid;
+begin
+  perform 1 from public.players where id = p_player for update;
+  if not found then
+    raise exception 'Log in again first';
+  end if;
+  select id into other from public.players where lower(name) = lower(public.career_name(p_name)) and id <> p_player;
+  if other is null then
+    return false;
+  end if;
+  if not coalesce(p_hide, true) then
+    delete from public.hidden_players where player = p_player and hidden = other;
+  elsif (select count(*) from public.hidden_players where player = p_player) >= 200 then
+    raise exception 'You can hide 200 players at most';
+  else
+    insert into public.hidden_players (player, hidden) values (p_player, other) on conflict do nothing;
+  end if;
+  return true;
+end $$;
+
+-- Saying the same thing twice does no harm.
+create or replace function public.send_report(p_player uuid, p_kind text, p_about text) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  what text := public.career_name(p_about);
+begin
+  perform 1 from public.players where id = p_player for update;
+  if not found then
+    raise exception 'Log in again first';
+  end if;
+  if p_kind is null or p_kind not in ('player', 'league') or char_length(what) not between 1 and 24 then
+    raise exception 'That can''t be reported';
+  end if;
+  if (select count(*) from public.reports where reporter = p_player and at > now() - interval '1 day') >= 20 then
+    raise exception 'That''s a lot of reports for one day. Try again tomorrow';
+  end if;
+  insert into public.reports (kind, about, reporter) values (p_kind, what, p_player) on conflict do nothing;
+  return true;
+end $$;
+
+-- Everything about a player goes for good: login, careers, old high scores and reports.
+-- Leagues they ran are handed on. Asks for the password again, and answers rather than
+-- raises so that wrong guesses are counted.
+create or replace function public.delete_player(p_player uuid, p_password text) returns json
+language plpgsql security definer set search_path = '' as $$
+declare
+  p public.players;
+  got record;
+  l uuid;
+begin
+  select * into p from public.players where id = p_player;
+  if not found then
+    raise exception 'Log in again first';
+  end if;
+  select * into got from public.check_password(p.name, p_password);
+  if got.player is null then
+    return json_build_object('error', case when got.problem like 'That name%' then 'That isn''t your password' else got.problem end);
+  end if;
+  perform 1 from public.players where id = p.id for update;
+  for l in select league from public.league_members where player = p.id loop
+    perform public.leave_league(p.id, l);
+  end loop;
+  -- By name as well, or the next person to take the name would be given the record.
+  delete from public.careers where player = p.id or (player is null and lower(name) = lower(p.name));
+  delete from public.scores where lower(name) = lower(p.name);
+  delete from public.reports where reporter = p.id or (kind = 'player' and lower(about) = lower(p.name));
+  delete from public.career_misses where name in (lower(p.name), 'league ' || p.id);
+  delete from public.players where id = p.id;
+  return json_build_object('deleted', true);
+end $$;
+
+revoke all on function public.rude(text), public.career_name(text), public.career_hash(text), public.name_taken(text), public.check_password(text, text),
   public.league_names(uuid, uuid), public.new_code(), public.league_title(text), public.my_leagues(uuid) from public, anon, authenticated;
 revoke all on function public.my_player(uuid), public.sign_up(text, text), public.log_in(text, text), public.set_password(uuid, text),
   public.make_league(uuid, text), public.see_league(text), public.join_league(uuid, text), public.leave_league(uuid, uuid),
-  public.remove_member(uuid, uuid, text), public.rename_league(uuid, uuid, text) from public;
+  public.remove_member(uuid, uuid, text), public.rename_league(uuid, uuid, text),
+  public.hide_player(uuid, text, boolean), public.send_report(uuid, text, text), public.delete_player(uuid, text) from public;
 grant execute on function public.my_player(uuid), public.sign_up(text, text), public.log_in(text, text), public.set_password(uuid, text),
   public.make_league(uuid, text), public.see_league(text), public.join_league(uuid, text), public.leave_league(uuid, uuid),
-  public.remove_member(uuid, uuid, text), public.rename_league(uuid, uuid, text) to anon, authenticated;
+  public.remove_member(uuid, uuid, text), public.rename_league(uuid, uuid, text),
+  public.hide_player(uuid, text, boolean), public.send_report(uuid, text, text), public.delete_player(uuid, text) to anon, authenticated;

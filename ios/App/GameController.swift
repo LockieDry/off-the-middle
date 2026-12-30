@@ -1,0 +1,109 @@
+import AVFoundation
+import SafariServices
+import UIKit
+import WebKit
+
+/// Shows the game, which is stored inside the app, and does the few things only a real app
+/// can: taps in the hand, the share sheet, and keeping the edges of the screen for batting.
+/// The game's side of the conversation is js/app.js.
+final class GameController: UIViewController {
+    private let site = "https://lockiedry.github.io/off-the-middle/"
+    private var web: WKWebView!
+    private let tap = UIImpactFeedbackGenerator(style: .medium)
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor(named: "Board")
+        // Mixes with your music, and stays quiet when the phone is on silent.
+        try? AVAudioSession.sharedInstance().setCategory(.ambient)
+
+        let config = WKWebViewConfiguration()
+        config.setURLSchemeHandler(GameFiles(), forURLScheme: GameFiles.scheme)
+        config.userContentController.add(Ear(self), name: "app")
+        config.allowsInlineMediaPlayback = true
+        web = WKWebView(frame: view.bounds, configuration: config)
+        web.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        web.isOpaque = false
+        web.backgroundColor = .clear
+        web.scrollView.isScrollEnabled = false // the game scrolls its own pages
+        web.scrollView.bounces = false
+        web.scrollView.contentInsetAdjustmentBehavior = .never
+        web.allowsLinkPreview = false
+        #if DEBUG
+        if #available(iOS 16.4, *) { web.isInspectable = true }
+        #endif
+        view.addSubview(web)
+        start()
+        tap.prepare()
+    }
+
+    private func start() {
+        web.load(URLRequest(url: GameFiles.home))
+    }
+
+    // Batting happens near the bottom edge, where a swipe would otherwise leave the app.
+    override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
+    override var prefersStatusBarHidden: Bool { true }
+
+    fileprivate func hear(_ said: [String: Any]) {
+        if let force = said["buzz"] as? Double {
+            tap.impactOccurred(intensity: 0.35 + 0.65 * min(1, max(0, force)))
+            tap.prepare()
+        }
+        if let text = said["share"] as? String {
+            var things: [Any] = [text]
+            if let link = (said["url"] as? String).flatMap(URL.init(string:)) { things.append(link) }
+            let sheet = UIActivityViewController(activityItems: things, applicationActivities: nil)
+            sheet.popoverPresentationController?.sourceView = view // needed on an iPad
+            sheet.popoverPresentationController?.sourceRect = CGRect(x: view.bounds.midX, y: view.bounds.midY, width: 0, height: 0)
+            present(sheet, animated: true)
+        }
+    }
+
+    // Privacy and help are pages on the website; so is anything else that isn't the game.
+    private func open(_ url: URL) {
+        if url.scheme == "mailto" { return UIApplication.shared.open(url) }
+        let page = url.scheme == GameFiles.scheme ? URL(string: site + url.lastPathComponent) : url
+        guard let page, page.scheme == "https" else { return }
+        present(SFSafariViewController(url: page), animated: true)
+    }
+}
+
+extension GameController: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let url = action.request.url, action.targetFrame != nil else { return decisionHandler(.allow) } // a new window: see below
+        if url.scheme == GameFiles.scheme && url.path == GameFiles.home.path { return decisionHandler(.allow) }
+        decisionHandler(.cancel)
+        open(url)
+    }
+
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if let url = action.request.url { open(url) }
+        return nil
+    }
+
+    #if DEBUG
+    // For trying things by hand:  SIMCTL_CHILD_TRY='CK.App.buzz(1)' xcrun simctl launch …
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        if let js = ProcessInfo.processInfo.environment["TRY"] { webView.evaluateJavaScript(js) }
+    }
+    #endif
+
+    // iOS can throw the page away while the app is in the background. The match is saved.
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        start()
+    }
+}
+
+/// Passes on what the game says, without keeping the controller alive.
+private final class Ear: NSObject, WKScriptMessageHandler {
+    weak var game: GameController?
+    init(_ game: GameController) { self.game = game }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard message.frameInfo.isMainFrame, let said = message.body as? [String: Any] else { return }
+        game?.hear(said)
+    }
+}
