@@ -13,6 +13,7 @@
 
   const RUN = 6.2; // m/s, moving to the ball
   const SLOW = 5.2; // in the backyard
+  const APART = 14; // metres between any two men in the outfield
   const STRAIGHT = 1.8; // how much wider mid-off and mid-on stand there
 
   CK.setField = function (bowler, level, spread, plan) {
@@ -89,6 +90,8 @@
       // Someone on the rope gives away singles, so only if fours are leaking.
       if (all) s.deep = far / all > (s.deep ? 0.12 : 0.28);
     }
+    // Two that have drifted together only need one man.
+    for (let i = spots.length - 1; i > 0; i--) if (spots.slice(0, i).some((q) => turn(q.a, spots[i].a) < 25)) spots.splice(i, 1);
     const dozen = shots.slice(-12);
     const runs = dozen.reduce((t, s) => t + s.runs, 0);
     const close = !level.gentle && dozen.length >= 10 && (plan.close ? runs < 9 : runs <= 4 && dozen.filter((s) => s.soft).length >= 6);
@@ -112,7 +115,8 @@
         const d = Math.hypot(m.x - x, m.z - z);
         if (!pick || d < pick.d) pick = { m, d };
       }
-      if (!pick) continue;
+      // Nobody goes where there would be two of them.
+      if (!pick || men.some((m) => m !== pick.m && Math.hypot(m.x, m.z) > 18 && Math.hypot(m.x - x, m.z - z) < APART)) continue;
       moved.add(pick.m);
       Object.assign(pick.m, { x, z, react: 0.3, name: CK.positionName(x, z) });
     }

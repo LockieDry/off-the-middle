@@ -30,6 +30,8 @@ for (const lv of process.argv[2] ? [process.argv[2]] : ['backyard', 'club', 'tes
           const field = CK.setField(bowler, level, false, plan);
           if (field.men.length !== CK.setField(bowler, level, false).men.length || field.men.some((m) => !Number.isFinite(m.x + m.z))) throw new Error('bad field');
           if (smart && inn === 3 && over === 9) seen = field.men.map((m) => m.name).filter((n) => !CK.setField(bowler, level, false).men.some((m) => m.name === n)).join(', ');
+          const out = field.men.filter((m) => Math.hypot(m.x, m.z) > 20 && !m.keeper);
+          if (out.some((m, i) => out.some((q, j) => j > i && Math.hypot(m.x - q.x, m.z - q.z) < 12))) throw new Error(`two men in one place: ${JSON.stringify(out)}`);
           for (let b = 0; b < 6; b++) {
             let [a, up, s] = G[g](rnd);
             s *= (0.55 + 0.45 * level.pace) * rnd.range(0.75, 1.08);

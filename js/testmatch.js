@@ -156,6 +156,22 @@
     return `c ${luck(m, 4) < 0.34 ? them[keeper] : others[Math.floor(luck(m, 5) * others.length)]} b ${b}`;
   }
 
+  // Who is standing there for them, when you are caught. The same man has the same place all
+  // match, and nobody catches it off his own bowling. Local sides have no names of their own.
+  const CLUB = ['Appleby', 'Birchall', 'Cobbold', 'Fairley', 'Nugent', 'Tilney', 'Ashdown', 'Garrick', 'Loxton', 'Pickard'];
+  const PLACES = [/^(first )?slip/, /gully|silly|short leg/, /point/, /cover/, /midwicket/, /keeper/, /mid-off|long-off/, /mid-on|long-on/, /fine leg/, /second slip|square leg/, /third man|long stop/];
+  T.fielder = function (against, place, bowler) {
+    const at = Math.max(0, PLACES.findIndex((p) => p.test(place)));
+    if (at > 5) {
+      const who = ['Thorne', 'Maddox', 'Akers', 'Vance', 'Pillay'][at - 6];
+      return who !== bowler ? who : who === 'Pillay' ? 'Vance' : 'Pillay';
+    }
+    const from = [...against].reduce((a, c) => a + c.charCodeAt(0), 0);
+    return TOP[against] ? TOP[against][at] : CLUB[(from + at) % CLUB.length];
+  };
+  // Catches used to go down by the place, not the man: "c third man b Thorne".
+  T.named = (how, against) => (how || '').replace(/^c ([a-z][a-z -]*) b (.+)$/, (_, place, by) => `c ${T.fielder(against || '', place, by)} b ${by}`);
+
   // One ball, before it goes on the total.
   function mark(m, i, runs, out) {
     if (!i.bat) return;
@@ -247,7 +263,7 @@
       const on = k === m.inns.length - 1 && !T.over(m);
       return {
         ...c, us: i.us, on, runs: i.runs, balls: i.balls,
-        bat: i.bat.map((b, j) => ({ ...b, you: i.us && j === m.slot, how: b.h || 'not out' })),
+        bat: i.bat.map((b, j) => ({ ...b, you: i.us && j === m.slot, how: T.named(b.h, m.against) || 'not out' })),
         rest: side(m, i.us).slice(i.bat.length),
         bowl: bowlers(m, !i.us).map((n, j) => ({ n, ...i.bowl[j] })).filter((b) => b.b),
         fow: i.fow,

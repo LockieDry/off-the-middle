@@ -18,7 +18,7 @@
   P.innings = (log) => log.flatMap((m, k) => {
     const one = (i, nth) => ({
       m, match: k + 1, nth, stage: m.s, runs: i.r, balls: i.b, out: !!i.o, fours: i.f, sixes: i.x,
-      how: i.h || (typeof i.o === 'string' && i.o !== 'out' ? i.o : ''),
+      how: CK.TestMatch.named(i.h || (typeof i.o === 'string' && i.o !== 'out' ? i.o : ''), m.v),
     });
     return m.t ? [one(m, 1), one(m.t, 2)] : [one(m, 0)];
   });

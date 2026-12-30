@@ -791,7 +791,7 @@
       this.input.unlock();
       this.hud.hint('');
       $('sumTotal').textContent = `${a.r}${a.o ? '' : ' not out'}`;
-      $('sumNote').textContent = `Off ${plural(a.b, 'ball')}${a.o ? `, ${a.o}` : ''}.${a.d ? ` Longest six ${a.d.toFixed(1)} m.` : ''}`;
+      $('sumNote').textContent = `Off ${plural(a.b, 'ball')}${a.o ? `, ${CK.TestMatch.named(a.o, m.against)}` : ''}.${a.d ? ` Longest six ${a.d.toFixed(1)} m.` : ''}`;
       this.showInnings(m);
       $('sumNews').className = '';
       $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. ${m.wkts ? `You're in next, at ${m.team} for ${m.wkts}` : 'You open the innings'}.`;
@@ -819,7 +819,7 @@
       this.hud.hint('');
       this.showInnings(m.inns ? m : null);
       $('sumTotal').textContent = m.inns ? m.inns.filter((i) => i.you).map((i) => i.you).join(' and ') : `${m.runs}${m.out ? '' : ' not out'}`;
-      $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${m.out}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
+      $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${CK.TestMatch.named(m.out, m.against)}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : c.done ? `At ${C.age(c)}, you've been left out by the local club, and nobody else is calling. That's the end of a career of ${matches(c.log.length)}.` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
@@ -1461,10 +1461,14 @@
       this.saveCareer();
     }
 
+    catcher() {
+      return CK.TestMatch.fielder(this.match.against, this.res.man.name, this.bowler.name);
+    }
+
     // How it goes in the scorebook.
     howOut(how) {
       const by = this.bowler.name;
-      return how === 'run out' ? how : how === 'c' ? `c ${this.res.man.name} b ${by}` : `${how} ${how === 'lbw' ? 'b ' : ''}${by}`;
+      return how === 'run out' ? how : how === 'c' ? `c ${this.catcher()} b ${by}` : `${how} ${how === 'lbw' ? 'b ' : ''}${by}`;
     }
 
     carried() {
@@ -1645,7 +1649,7 @@
           this.held = { man: res.man, p: res.p };
           this.sound.gloves();
           const who = res.man.name;
-          return this.wicket(who === 'bowler' ? 'c & b' : 'c', 'Caught', who === 'bowler' ? 'Straight back to the bowler' : who === 'keeper' ? 'Edged and taken behind' : `By ${who}`);
+          return this.wicket(who === 'bowler' ? 'c & b' : 'c', 'Caught', who === 'bowler' ? 'Straight back to the bowler' : who === 'keeper' ? 'Edged and taken behind' : `By ${this.inCareer ? `${this.catcher()} at ` : ''}${who}`);
         }
         if (res.type === 'playedon') {
           this.breakStumps(this.ball.p[0], 1);

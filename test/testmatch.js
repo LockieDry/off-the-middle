@@ -10,6 +10,13 @@ const check = (what, ok, m) => {
 const WHO = { newcomer: [0.08, 0.07, 0.29], novice: [0.09, 0.2, 0.3], decent: [0.03, 0.28, 0.25], expert: [0.01, 0.2, 0.3] };
 const pct = (a, b) => `${Math.round((100 * a) / b)}%`;
 const mean = (a) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
+for (const v of ['Capital Territory', 'India', 'Millbrook']) {
+  const at = ['first slip', 'second slip', 'gully', 'point', 'cover', 'mid-off', 'mid-on', 'midwicket', 'fine leg'].map((p) => T.fielder(v, p, 'Pillay'));
+  check('nine men, nine names', new Set([...at, T.fielder(v, 'keeper', 'Pillay')]).size === 10, at);
+  for (const by of ['Thorne', 'Maddox', 'Akers', 'Pillay', 'Vance']) for (const p of ['third man', 'long-off', 'deep square leg', 'fine leg', 'long-on', 'keeper']) check('caught by somebody else, with a name', /^[A-Z]/.test(T.fielder(v, p, by)) && T.fielder(v, p, by) !== by, [p, by]);
+}
+check('old catches get a name', T.named('c third man b Thorne', 'Capital Territory') === 'c Pillay b Thorne' && T.named('c deep backward square leg b Pillay', undefined) === 'c Vance b Pillay');
+check('and nothing else changes', ['c & b Vance', 'lbw b Akers', 'b Thorne', 'c Crowe b Vance', 'run out', '', 'st Winslow b Vance'].every((h) => T.named(h, 'India') === h));
 for (const stage of [3, 2]) {
 console.log(stage === 3 ? 'Tests' : 'State matches');
 for (const who in WHO) {
