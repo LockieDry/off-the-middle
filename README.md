@@ -129,7 +129,7 @@ ageing batter, `LEFT=1` for a left-hander).
 `test/perf.js` measures how smoothly it runs.
 `node test/shots.js` lists the shot each mouse movement plays at each kind of ball,
 `node test/catches.js` how many catches are held by how hard they were,
-`node test/captain.js` how the field reacts to different batters,
+`node test/leaving.js` that closing the game mid-ball does not undo it, `node test/captain.js` how the field reacts to different batters,
 `test/finger.js` plays with real touch events in the browser,
 `node test/yorkers.js` how often bowlers land what they try,
 `node test/career.js` how long it takes to get to Test cricket, and how careers end (and that one career

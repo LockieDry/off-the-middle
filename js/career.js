@@ -228,6 +228,21 @@
     m.due = !m.strike || m.all % 6 === 0;
   };
 
+  // A ball counts once it is decided, which can be a while before it is over. `f`:
+  // { runs, how, four, six, metres }, with `bowl` for who bowled it. If the game is closed
+  // before the ball is dead, `settle` enters it when you come back.
+  C.decide = (m, f) => { m.fate = { ...f, at: m.all }; };
+  C.settle = function (m) {
+    // Out lbw, and closed instead of deciding on a review: the umpire's decision stands.
+    const f = m.given ? { runs: 0, how: `lbw b ${m.given}`, bowl: m.given, at: m.all } : m.fate;
+    delete m.given;
+    delete m.fate;
+    if (!f || f.at !== m.all || C.ended(m)) return false;
+    m.bowl = f.bowl;
+    C.ball(m, f.runs, f.how, f.four, f.six, f.metres);
+    return true;
+  };
+
   // Your partner faces until you are back on strike. Returns what happened, in a few
   // words, and how many overs ended on the way. `ends` is called as each one does, and says
   // who bowls the next.

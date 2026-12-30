@@ -1103,22 +1103,20 @@
         // One wicket, and pick up where you were if you left in the middle.
         const m = CK.Career.mend(this.career.live || CK.Career.open(this.career, this.rnd));
         this.match = m;
+        const mem = !m.wait && m.mem; // a new innings starts afresh
         m.wait = false;
-        // Closed in the middle of a review: the umpire's decision stands.
-        if (m.given) {
-          CK.Career.ball(m, 0, `lbw b ${m.given}`);
-          delete m.given;
-        }
+        CK.Career.settle(m);
         const { runs, balls, fours, sixes } = m;
         Object.assign(this.inn, { runs, balls, fours, sixes });
         // In a Test, whoever has been bowling carries on.
         if (m.inns) this.inn.pair = CK.TestMatch.ends(m);
+        if (mem) this.recall(mem);
         this.saveCareer();
       }
       this.hud.card(null);
       this.hud.over([]);
       this.pickBowler();
-      this.setField(false);
+      this.setField(this.spread);
       this.nextBall(2);
       this.refresh();
       if (this.inCareer) {
@@ -1137,6 +1135,23 @@
         return this.hud.call(`Against ${m.against}`, say + pitch, '', pitch ? 4200 : 3200);
       }
       this.hud.call('Nets', 'No wickets, no pressure. Find the middle.', '', 2400);
+    }
+
+    // What the fielding side knows about you, kept with the match so that leaving and
+    // coming back doesn't make them forget.
+    remember() {
+      const { shots, book, plan, spread, inn } = this;
+      const { pair, spell, end, recent } = inn;
+      const short = (x) => Math.round(x * 100) / 100;
+      this.match.mem = {
+        shots: shots.map((s) => ({ ...s, a: short(s.a) })), book: book.map((b) => ({ ...b, threat: short(b.threat) })),
+        plan, spread, pair, spell, end, recent: recent.slice(-18),
+      };
+    }
+    recall({ shots, book, plan, spread, pair, spell, end, recent }) {
+      // Copies, so what is saved only changes when we save it.
+      Object.assign(this, JSON.parse(JSON.stringify({ shots, book, plan, spread })));
+      Object.assign(this.inn, JSON.parse(JSON.stringify({ pair, spell, end, recent })));
     }
 
     // ---- bowling changes and field ----------------------------------------------
@@ -1409,6 +1424,7 @@
       if (!this.report) this.report = { at: this.gt + 0.24 };
       if (!this.cross) this.cross = { t: this.gt, x: hit.p[0], y: hit.p[1], u: hit.u, v: hit.v };
       if (this.opts.running === 'auto' && this.res.type === 'fielded') this.run.queue = CK.safeRuns(this.res.back);
+      this.standing();
       const tr = { pts: [], runs: 0 };
       const end = Math.min(this.res.t, this.path.T);
       for (let t = 0; t <= end; t += 0.12) {
@@ -1421,6 +1437,32 @@
       this.traces.push(tr);
       if (this.traces.length > 24) this.traces.shift();
       if (this.res.type === 'fielded' && this.opts.running === 'manual' && this.res.back > 2.6) this.hud.hint(this.input.touch ? 'Tap to run' : 'Space to run');
+    }
+
+    // What the ball will count as, if the game is closed before it is over.
+    standing() {
+      if (!this.inCareer) return;
+      const { res, run } = this;
+      const f = { runs: 0, how: '', bowl: this.bowler.name };
+      if (res.type === 'caught') f.how = this.howOut(res.man.name === 'bowler' ? 'c & b' : 'c');
+      else if (res.type === 'playedon') f.how = this.howOut('b');
+      else if (res.type === 'four') Object.assign(f, { runs: 4, four: true });
+      else if (res.type === 'six') Object.assign(f, { runs: 6, six: true, metres: this.carried() });
+      else if (run.active && this.tp + 0.95 * (run.done ? CK.RUN_NEXT : CK.RUN_FIRST) > res.back) Object.assign(f, { runs: run.done, how: 'run out' });
+      // Runs you are sure of when the running is done for you, or the one you are on.
+      else f.runs = Math.max(run.done + (run.active ? 1 : 0), this.opts.running === 'auto' ? run.queue : 0);
+      CK.Career.decide(this.match, f);
+      this.saveCareer();
+    }
+
+    // How it goes in the scorebook.
+    howOut(how) {
+      const by = this.bowler.name;
+      return how === 'run out' ? how : how === 'c' ? `c ${this.res.man.name} b ${by}` : `${how} ${how === 'lbw' ? 'b ' : ''}${by}`;
+    }
+
+    carried() {
+      return Math.round(CK.carry(this.hit.p, this.hit.out) * 10) / 10;
     }
 
     onBody(part) {
@@ -1581,6 +1623,7 @@
       if (tp > 0.3 && !run.active && run.queue > run.done && res.type === 'fielded') {
         run.active = true;
         run.p = 0;
+        this.standing();
       }
       if (run.active) {
         run.p += dt / (run.done ? CK.RUN_NEXT : CK.RUN_FIRST);
@@ -1607,7 +1650,7 @@
         if (res.type === 'four' || res.type === 'six') {
           const six = res.type === 'six';
           this.umpire = six ? 'six' : 'four';
-          this.metres = six ? Math.round(CK.carry(this.hit.p, this.hit.out) * 10) / 10 : 0;
+          this.metres = six ? this.carried() : 0;
           return this.finish(six ? 6 : 4, six ? `Six, ${Math.round(this.metres)} m` : 'Four', this.shotLine());
         }
         if (res.type === 'dead') return this.finish(run.done, 'No run', '');
@@ -1709,10 +1752,11 @@
       n.recent.push(runs);
       n.over.push(how ? 'W' : runs ? String(runs) : '•');
       m.bowl = this.bowler.name;
+      delete m.fate;
+      this.remember();
       if (how) {
         n.wkts++;
-        const fielder = this.res && this.res.man && how === 'c' ? this.res.man.name : '';
-        CK.Career.ball(m, runs, how === 'run out' ? 'run out' : how === 'c' ? `c ${fielder} b ${this.bowler.name}` : `${how} ${how === 'lbw' ? 'b ' : ''}${this.bowler.name}`);
+        CK.Career.ball(m, runs, this.howOut(how));
         this.saveCareer();
         this.pending = () => this.endInnings();
         this.hud.over(n.over);
@@ -1749,6 +1793,7 @@
         this.changeEnds();
         return this.bowler.name;
       });
+      this.remember();
       this.saveCareer();
       this.hud.over(m.all % 6 ? m.over : []);
       this.refresh();
