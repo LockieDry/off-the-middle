@@ -4,6 +4,11 @@
 <dict>
 	<key>UIApplicationSceneManifest</key>
 	<dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+	<key>CFBundleURLTypes</key>
+	<array><dict>
+		<key>CFBundleURLName</key><string>io.github.lockiedry.stickywicket</string>
+		<key>CFBundleURLSchemes</key><array><string>stickywicket</string></array>
+	</dict></array>
 	<key>UILaunchScreen</key>
 	<dict><key>UIColorName</key><string>Board</string></dict>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>

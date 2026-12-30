@@ -199,6 +199,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #invite p { margin: 0; }
 #inviteWhat { font-size: 18px; line-height: 1.35; }
 #invite .go { margin-top: 12px; }
+#inviteApp a { box-sizing: border-box; padding: 11px; border-radius: 4px; background: var(--board); color: var(--cream); text-align: center; text-decoration: none; }
 /* Leagues: one line each, and who's in it when tapped. */
 #leagueList { list-style: none; margin-top: 0; margin-bottom: 0; padding: 0; }
 #leagueList > li { padding: 4px 0; }

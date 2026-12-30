@@ -9,7 +9,7 @@
 <link rel="icon" href="img/icon.svg?v=d72641e1" type="image/svg+xml">
 <link rel="icon" href="img/icon-192.png?v=0a392fb0" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/icon-180.png?v=fed01bc8">
-<link rel="stylesheet" href="css/style.css?v=54d7023e">
+<link rel="stylesheet" href="css/style.css?v=17c580c7">
 </head>
 <body>
 <canvas id="view" aria-label="Cricket ground, seen from behind the batter"></canvas>
@@ -63,6 +63,10 @@
       <div id="inviteLogin"></div>
       <button type="button" id="inviteJoin" class="go">Join the league</button>
       <button type="button" id="inviteNo" class="plain">Not now</button>
+      <div id="inviteApp" hidden>
+        <a id="inviteGet" class="plain">Get the iPhone app</a>
+        <a id="inviteOpen" class="plain">I have it: open my invitation</a>
+      </div>
       <p class="note" id="inviteNote" role="status"></p>
     </section>
 
@@ -251,6 +255,7 @@
     <h1>Drinks</h1>
         <table id="pauseInns" class="innings" hidden><caption></caption><tbody></tbody></table>
     <p id="pauseStand"></p>
+    <p id="pauseInvite" role="status" hidden>You've been invited to a league. It's waiting on the menu.</p>
     <button id="resume" class="go">Carry on</button>
     <button id="quit" class="plain">Leave the ground</button>
     <div id="pauseCard" class="card" hidden></div>
@@ -288,7 +293,7 @@
   <button id="reload" class="go">Reload</button>
 </div>
 <p id="fatal" hidden></p>
-<script src="js/app.js?v=07906acc"></script>
+<script src="js/app.js?v=26440b98"></script>
 <script src="js/math.js?v=476fe4f7"></script>
 <script src="js/physics.js?v=0532b498"></script>
 <script src="js/strokes.js?v=f27845c9"></script>
@@ -302,7 +307,7 @@
 <script src="js/audio.js?v=db6e965b"></script>
 <script src="js/hud.js?v=d0c58236"></script>
 <script src="js/scores.js?v=8ee73d99"></script>
-<script src="js/players.js?v=22b854ab"></script>
+<script src="js/players.js?v=74886524"></script>
 <script src="js/update.js?v=0972067a"></script>
 <script src="js/sponsors.js?v=4a3b8437"></script>
 <script src="js/conditions.js?v=6ea61d08"></script>

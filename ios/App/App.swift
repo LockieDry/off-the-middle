@@ -15,8 +15,23 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.rootViewController = GameController()
+        let game = GameController()
+        // A link to a league can be what opened the app.
+        if let link = options.urlContexts.first?.url ?? options.userActivities.compactMap(\.webpageURL).first { game.follow(link) }
+        window.rootViewController = game
         window.makeKeyAndVisible()
         self.window = window
+    }
+
+    func scene(_ scene: UIScene, openURLContexts contexts: Set<UIOpenURLContext>) {
+        if let link = contexts.first?.url { follow(link) }
+    }
+
+    func scene(_ scene: UIScene, continue activity: NSUserActivity) {
+        if let link = activity.webpageURL { follow(link) }
+    }
+
+    private func follow(_ link: URL) {
+        (window?.rootViewController as? GameController)?.follow(link)
     }
 }

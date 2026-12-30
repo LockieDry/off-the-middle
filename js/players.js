@@ -200,6 +200,21 @@
       return `${here}?league=${l.code}`;
     }
 
+    // The iPhone app was opened by a link to a league while the game was already going.
+    follow(code) {
+      this.code = String(code).slice(0, 12);
+      this.asked = false;
+      $('inviteJoin').hidden = false;
+      $('inviteNo').textContent = 'Not now';
+      $('inviteNote').textContent = '';
+      const g = this.game;
+      if (g.phase === 'menu') {
+        g.sheet('homePage');
+        $('homePage').scrollTop = 0;
+      } else $('pauseInvite').hidden = false;
+      return this.invite();
+    }
+
     // Someone followed a link to a league.
     async invite() {
       if (!this.code || this.asked) return;
@@ -217,6 +232,12 @@
         $('inviteWhat').textContent = text;
         this.place();
       };
+      const app = CK.App.invitation(this.code);
+      $('inviteApp').hidden = !app;
+      if (app) {
+        $('inviteGet').href = app.get;
+        $('inviteOpen').href = app.open;
+      }
       try {
         const l = await CK.Scores.seeLeague(this.code);
         if (!this.code) return;
@@ -224,6 +245,7 @@
           $('inviteJoin').hidden = true;
           $('inviteNo').textContent = 'OK';
           this.code = '';
+          $('inviteApp').hidden = $('pauseInvite').hidden = true;
           say('That invitation has run out. Ask for a new link.');
           $('loginForm').hidden = true;
           return;
@@ -238,7 +260,7 @@
 
     answered() {
       this.code = '';
-      $('invite').hidden = true;
+      $('invite').hidden = $('pauseInvite').hidden = true;
       // So a refresh doesn't ask again.
       if (/[?&]league=/.test(location.search)) history.replaceState(null, '', location.pathname);
       this.render();

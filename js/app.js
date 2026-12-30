@@ -7,6 +7,13 @@
 
   CK.App = {
     here: !!app,
+    // The number in the app's App Store address. Until it has one, nobody is told about it.
+    store: '',
+    // For someone with an iPhone who followed a link to a league in their browser.
+    invitation(code) {
+      if (app || !this.store || !/iPhone|iPod/.test(navigator.userAgent)) return null;
+      return { get: `https://apps.apple.com/app/id${this.store}`, open: `stickywicket://join?league=${encodeURIComponent(code)}` };
+    },
     // A tap in the hand: 0 for a soft block up to 1 for one out of the middle.
     buzz(force) {
       if (app) app.postMessage({ buzz: Math.min(1, Math.max(0, force)) });

@@ -40,6 +40,24 @@ how to reset a forgotten one. A career in progress is kept in the player's own b
 `.github/workflows/keep-awake.yml` reads a leaderboard twice a week so the free
 database isn't paused for being idle.
 
+## Backups
+
+The Pi saves the whole database every night after 3am, using `tools/backup.py`, and keeps
+30 days in `~/off-the-middle-backups/nightly`. It's run by cron there, which tries again every
+hour until it has that day's copy. Your Mac fetches them into `~/Sticky Wicket backups` whenever it's on
+(`tools/mac-copy.sh`) and says so if none arrive for three days, or if a lot of players or
+matches vanish. Both run their own copy of the script: after changing one, copy it to
+`~/off-the-middle-backups` on the Pi, or `~/Library/Application Support/Sticky Wicket backups`
+on the Mac. If a table is added, add it to `TABLES`, or the nightly copy stops.
+
+To put one player back, or everything (which loses whatever was played since the copy):
+
+    python3 tools/backup.py restore FILE --player NAME > back.sql
+    python3 tools/backup.py restore FILE > back.sql
+
+Take a fresh copy first, then run `back.sql` against the database. Copies hold scrambled
+passwords and private ids: never put one, or `back.sql`, on GitHub.
+
 ## Looking after names
 
 Rude names are refused when they're chosen (`rude()` in `supabase/players.sql`). Players
@@ -64,6 +82,13 @@ two sides only talk through `js/app.js` and `ios/App/GameController.swift` (taps
 hand and the share sheet). `privacy.html` and `support.html` are the pages the App Store
 asks for. Two things must never change once it's out: the bundle identifier, and the
 address in `ios/App/GameFiles.swift`, which saved careers belong to.
+
+Links to a league open the app at the invitation: `stickywicket://join?league=CODE` does
+already. Still to do once Apple has given the app its numbers: put its App Store number in
+`store` in `js/app.js`, which shows "Get the iPhone app" to people invited on an iPhone; and
+for the ordinary web link to open the app by itself, add the Associated Domains capability
+and an `apple-app-site-association` file at `lockiedry.github.io/.well-known/`, which needs a
+repository called `lockiedry.github.io`.
 
 ## How batting works
 

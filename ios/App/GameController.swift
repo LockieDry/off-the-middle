@@ -9,6 +9,8 @@ import WebKit
 final class GameController: UIViewController {
     private let site = "https://lockiedry.github.io/off-the-middle/"
     private var web: WKWebView!
+    private var ready = false // the game has loaded
+    private var league: String? // an invitation to show when it does
     private let tap = UIImpactFeedbackGenerator(style: .medium)
 
     override func viewDidLoad() {
@@ -40,7 +42,23 @@ final class GameController: UIViewController {
     }
 
     private func start() {
-        web.load(URLRequest(url: GameFiles.home))
+        ready = false
+        var home = URLComponents(url: GameFiles.home, resolvingAgainstBaseURL: false)!
+        if let league { home.queryItems = [URLQueryItem(name: "league", value: league)] }
+        league = nil
+        web.load(URLRequest(url: home.url!))
+    }
+
+    /// A link to a league: the website's, or stickywicket://join?league=CODE.
+    func follow(_ link: URL) {
+        guard let code = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "league" })?.value,
+              code.range(of: "^[A-Za-z0-9]{1,12}$", options: .regularExpression) != nil else { return }
+        guard ready else {
+            league = code
+            if web != nil { start() }
+            return
+        }
+        web.evaluateJavaScript("CK.game.players.follow('\(code)')")
     }
 
     // Batting happens near the bottom edge, where a swipe would otherwise leave the app.
@@ -84,12 +102,13 @@ extension GameController: WKNavigationDelegate, WKUIDelegate {
         return nil
     }
 
-    #if DEBUG
-    // For trying things by hand:  SIMCTL_CHILD_TRY='CK.App.buzz(1)' xcrun simctl launch …
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        ready = true
+        #if DEBUG
+        // For trying things by hand:  SIMCTL_CHILD_TRY='CK.App.buzz(1)' xcrun simctl launch …
         if let js = ProcessInfo.processInfo.environment["TRY"] { webView.evaluateJavaScript(js) }
+        #endif
     }
-    #endif
 
     // iOS can throw the page away while the app is in the background. The match is saved.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
