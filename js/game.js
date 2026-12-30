@@ -1018,7 +1018,7 @@
 
     screen(name) {
       for (const s of ['menu', 'pauseBox', 'summary', 'player']) $(s).classList.toggle('on', s === name);
-      this.hud.show(!name || name === 'pauseBox');
+      this.hud.show(!name);
       document.body.classList.toggle('playing', !name);
     }
 
@@ -2097,7 +2097,6 @@
       }
 
       if (this.tape && this.phase === 'flight') this.tape.push(CK.Review.snap(this.gt, this.ball.p, bat));
-      if (playing && this.opts.marker && !this.salute && !this.replay) this.zone(dt);
       if (playing && !this.replay) this.drawTheBall(dt);
 
       this.dust = this.dust.filter((d) => this.time - d.t < 0.4);
@@ -2118,21 +2117,6 @@
           runnersZ: this.runners(), fieldLabel: this.field.label + ' field',
         });
       }
-    }
-
-    // Where on the pitch a swing connects. It lights up as the ball comes over it:
-    // a cue for when to swing. Where to swing is still up to you.
-    zone(dt) {
-      const live = this.phase === 'flight' && !this.bat.done;
-      const { front, back } = this.level;
-      const z = this.bat.planeZ;
-      const inside = live && this.ball.p[2] > z - front && this.ball.p[2] < z + back;
-      const a = inside ? 0.42 : live || this.phase === 'runup' ? 0.13 : 0;
-      this.glow = (this.glow || 0) + (a - (this.glow || 0)) * ease(dt, inside ? 0.015 : 0.12);
-      if (this.glow < 0.01) return;
-      const c = [1, 0.9, 0.55, this.glow];
-      const [x0, x1, near, far] = [-0.75, 1.05, Math.min(1, z + back), z - front];
-      this.R.sheet([x0, 0.012, near], [x1, 0.012, near], [x1, 0.012, far], [x0, 0.012, far], c, c);
     }
 
     // The middle of the bat, always under the mouse. It stays clear when the bat fades.
