@@ -85,7 +85,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 
 | What | Where |
 | --- | --- |
-| Pace, bat width, power, timing and near-miss forgiveness per level | `LEVELS` in `js/batting.js` |
+| Pace, bat width (the same at every level), power, timing and near-miss forgiveness per level | `LEVELS` in `js/batting.js` |
 | How each stroke looks: backlift, downswing, follow-through | `js/strokes.js` |
 | How the batter's body turns for each stroke | `drawBatter` in `js/figures.js` |
 | When each foot steps and how far (looks only) | `STEP` and `moveFeet` in `js/figures.js` |

@@ -3,7 +3,7 @@
 // You bat once a match, until you are out or the overs run out. Tests are the full five
 // days and State matches four, with two innings: see js/testmatch.js. The strike changes as in any match: when
 // your partner is facing, those balls happen off screen. So there is a real score and a
-// real result. The selectors go on your last five innings at the level you are at.
+// real result. The selectors go on your last few innings at the level you are at.
 //
 // The log of innings is the only record; every statistic is worked out from it. The
 // promotion rule is repeated in supabase/careers.sql: change both together.
@@ -11,7 +11,8 @@
   const CK = (root.CK = root.CK || {});
   const { clamp } = CK;
 
-  // `need`: runs in the last five innings to be picked for the next level.
+  // `need`: runs in your last `over` innings (five, if it doesn't say) to be picked for the next
+  // level, with at least `fifties` scores of fifty or more. You have to have played that many.
   // `floor`: fewer than this in five innings and you are dropped, if you bat at No. 5 or lower.
   // `up` and `down`: runs an innings, over your last four, to move up the order or slip down it.
   // `fee`: what you are paid for a match, in dollars.
@@ -19,7 +20,7 @@
   const STAGES = [
     { name: 'Local club', level: 'village', fee: 50, need: 90, floor: 0, up: 16, down: 6, balls: 48, rate: 4.2, wkt: 0.28, against: ['Millbrook', 'Harrow Lane', 'St Aidan\'s', 'Railway Arms', 'Copse Hill', 'Lower Denby'] },
     { name: 'District', level: 'club', fee: 250, need: 115, floor: 25, up: 20, down: 9, balls: 60, rate: 4.1, wkt: 0.25, against: ['Northern Districts', 'Bayside', 'Eastgate', 'Riverlands', 'Port Mallory', 'Westfield'] },
-    { name: 'State', level: 'state', fee: 2000, need: 145, floor: 35, up: 25, down: 12, balls: 120, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
+    { name: 'State', level: 'state', fee: 2000, need: 250, over: 10, fifties: 2, floor: 35, up: 25, down: 12, balls: 120, rate: 3.8, wkt: 0.2, against: ['Highland State', 'the Coast', 'Capital Territory', 'the Lakes', 'Southern Plains'] },
     { name: 'Test', level: 'test', fee: 15000, need: Infinity, floor: 45, up: 30, down: 14, balls: 120, rate: 3.5, wkt: 0.17, against: null },
   ];
   const COUNTRIES = ['Afghanistan', 'Australia', 'Bangladesh', 'England', 'India', 'Ireland', 'New Zealand', 'Pakistan', 'South Africa', 'Sri Lanka', 'West Indies', 'Zimbabwe'];
@@ -50,11 +51,12 @@
   C.age = (c) => C.ageAfter(c.log.length);
   // How far past your best you are: 0 up to FADE, 1 ten years later.
   C.fade = (c) => clamp((C.age(c) - FADE) / 10, 0, 1.2);
-  // What the selectors want from five innings, at your age.
+  // What the selectors want from five innings, at your age, and to be picked for the next level.
   const extra = (matches) => MORE * Math.max(0, C.ageAfter(matches) - DOUBT + 1);
   C.want = function (c) {
     const more = extra(c.log.length);
-    return { need: STAGES[c.stage].need + more, floor: STAGES[c.stage].floor + more };
+    const { need, floor, over = LAST, fifties = 0 } = STAGES[c.stage];
+    return { need: need + (more * over) / LAST, floor: floor + more, over, fifties };
   };
 
   C.stageName = (c, s = c.stage) => (s === 3 ? `Test cricket for ${c.country}` : `${STAGES[s].name} cricket`);
@@ -69,12 +71,19 @@
   const better = (all, kept) => (sumOf(kept) > sumOf(all) ? kept : all);
   // `runs`: what they add up to. `count`: how many innings there are to judge you on.
   // `inns`: the ones that were used. `spared`: low not outs that were left out of them.
-  C.form = function (c) {
+  // `played`: how many you have had at this level. `last`: how far back to look.
+  C.form = function (c, last = LAST) {
     const log = both(c.log.slice(c.since));
-    const all = log.slice(-LAST);
-    const kept = log.filter((i) => !low(i, c.stage)).slice(-LAST);
+    const all = log.slice(-last);
+    const kept = log.filter((i) => !low(i, c.stage)).slice(-last);
     const inns = better(all, kept);
-    return { inns, runs: sumOf(inns), count: kept.length, spared: inns === kept };
+    return { inns, runs: sumOf(inns), count: kept.length, spared: inns === kept, played: log.length, fifties: inns.filter((i) => i.r >= 50).length };
+  };
+  // How close you are to the next level.
+  C.chase = function (c) {
+    const want = C.want(c);
+    const form = C.form(c, want.over);
+    return { ...form, want, picked: form.played >= want.over && form.runs >= want.need && form.fifties >= want.fifties };
   };
 
   // Your place in the order: you start at No. 5 in every new side, going up a level or down.
@@ -344,7 +353,7 @@
     if (c.done) return 0;
     const st = C.want(c);
     const { runs, count } = C.form(c);
-    let move = runs >= st.need ? 1 : count >= LAST && runs < st.floor ? -1 : 0;
+    let move = C.chase(c).picked ? 1 : count >= LAST && runs < st.floor ? -1 : 0;
     // Where you batted in the match just played, not where that match has moved you to.
     if (move < 0 && C.safe({ log: c.log.slice(0, -1), stage: c.stage })) move = 0;
     if (move < 0 && !c.stage) c.done = true;
@@ -369,7 +378,16 @@
       c.left = saved.left;
       signed = true;
     }
-    if (saved.log.length <= c.sent) return signed;
+    if (saved.log.length <= c.sent) {
+      // Nothing new, but the database has the last word on the level: a page left open while
+      // the rules changed can have worked out another.
+      if (saved.log.length < c.sent || c.log.length > c.sent || c.done || !(saved.stage >= 0) || saved.stage === c.stage) return signed;
+      saved.log.forEach((i, n) => { if (i.s >= 0) c.log[n].s = i.s; });
+      c.stage = saved.stage;
+      c.since = saved.since;
+      if (c.live && c.live.stage !== c.stage) c.live = null;
+      return true;
+    }
     const extra = saved.log.slice(c.sent);
     const mine = c.log.slice(c.sent);
     // A match can have arrived although the answer never came back: don't add it twice.

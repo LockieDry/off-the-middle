@@ -25,11 +25,13 @@
   // `lead` (0-1) is how far an early swing may be aimed at where the ball is going
   // to be rather than where it still is. `power` makes a
   // gentle flick count for more bat speed.
+  // Everyone has the same bat. Lower levels are easier because the bowling is slower and
+  // worse, there is longer to meet the ball, and a near miss still gets a touch.
   CK.LEVELS = {
-    backyard: { name: 'Backyard', wit: 0.1, pace: 0.46, width: 1.8, front: 1.5, back: 1.0, reach: 0.06, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1 },
-    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.65, front: 1.2, back: 0.9, reach: 0.045, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9 },
-    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.5, front: 1.0, back: 0.8, reach: 0.035, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8 },
-    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.4, front: 0.9, back: 0.75, reach: 0.028, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7 },
+    backyard: { name: 'Backyard', wit: 0.1, pace: 0.46, width: 1.32, front: 1.65, back: 1.1, reach: 0.085, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1 },
+    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.32, front: 1.35, back: 1.0, reach: 0.06, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9 },
+    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.32, front: 1.1, back: 0.87, reach: 0.045, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8 },
+    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.32, front: 0.92, back: 0.76, reach: 0.032, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7 },
     test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6 },
   };
 

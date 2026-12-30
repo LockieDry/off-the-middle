@@ -159,8 +159,8 @@
         $('sens').value = this.opts.sens;
         this.setView();
         $('levelNote').textContent = {
-          backyard: '65 km/h and a big bat. Start here.',
-          village: '85 km/h and a wide bat.',
+          backyard: '65 km/h. Start here.',
+          village: '85 km/h.',
           club: '105 km/h, with some movement.',
           state: '125 km/h.',
           test: 'Up to 148 km/h.',
@@ -529,7 +529,8 @@
       const C = CK.Career;
       const c = this.career;
       const st = C.want(c);
-      const { inns: form, runs: sum, spared } = C.form(c);
+      const { inns: form, runs: sum, spared, played, fifties, want } = C.chase(c);
+      const recent = C.form(c); // the last five are what can get you dropped
       const make = (tag, cls, ...kids) => {
         const el = document.createElement(tag);
         el.className = cls;
@@ -537,16 +538,21 @@
         return el;
       };
       const top = st.need === Infinity;
+      const many = want.over > 5 ? 'ten' : 'five';
       const goal = make('div', 'goal', top ? 'Last five innings' : c.stage === 2 ? `To play for ${c.country}` : `To reach ${C.STAGES[c.stage + 1].name}`,
         make('b', '', top ? plural(sum, 'run') : `${sum} of ${st.need} runs`));
       const bar = make('div', 'bar', make('i', ''));
       bar.firstChild.style.width = `${top ? 0 : clamp((100 * sum) / st.need, 0, 100)}%`;
       bar.hidden = top;
-      const last = make('ol', '', ...[0, 1, 2, 3, 4].map((i) => make('li', form[i] === undefined ? 'none' : '', form[i] === undefined ? '–' : `${form[i].r}${form[i].o ? '' : '*'}`)));
-      last.setAttribute('aria-label', spared ? 'The last five innings that count' : 'Your last five innings');
-      box.replaceChildren(goal, bar, last, make('p', 'order', C.orderNote(c)));
+      const last = make('ol', '', ...Array.from({ length: want.over }, (_, i) => make('li', form[i] === undefined ? 'none' : want.fifties && form[i].r >= 50 ? 'fifty' : '', form[i] === undefined ? '–' : `${form[i].r}${form[i].o ? '' : '*'}`)));
+      last.setAttribute('aria-label', spared ? `The last ${many} innings that count` : `Your last ${many} innings`);
+      box.replaceChildren(goal, bar, last);
+      // Runs are not all it takes.
+      const also = top ? [] : [want.fifties && `${Math.min(fifties, want.fifties)} of ${want.fifties} fifties`, played < want.over && `${played} of ${want.over} innings`].filter(Boolean);
+      if (also.length) bar.after(make('p', 'order', also.join(', ')));
+      box.append(make('p', 'order', C.orderNote(c)));
       if (spared) last.after(make('p', 'order', `Not outs under ${C.STAGES[c.stage].up} are left out when they\'d count against you.`));
-      if (st.floor && form.length > 1 && sum < st.floor * 1.6) box.append(make('p', 'risk', C.safe(c) ? 'You won\'t be dropped from this high in the order, but low scores move you down it' : `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
+      if (st.floor && recent.inns.length > 1 && recent.runs < st.floor * 1.6) box.append(make('p', 'risk', C.safe(c) ? 'You won\'t be dropped from this high in the order, but low scores move you down it' : `Under ${st.floor} from five and ${c.stage ? 'you\'re dropped' : 'nobody will pick you'}`));
     }
 
     showCareer() {

@@ -115,6 +115,19 @@ begin
   perform public.save_match(a, 1, 40, 90, true, 4, 0, false, null, 0, true, 25, 60, true, 2, 0);
   assert (public.load_career(a) ->> 'stage')::int = 2 and public.load_career(a) -> 'since' is not null;
 
+  -- picked on five innings, or from State ten with two fifties
+  a := public.start_career('Climber', 'India');
+  update public.careers set created_at = now() - interval '1 day' where id = a;
+  assert public.save_match(a, 1, 100, 48, true, 10, 0, false) = 0, 'picked on one score';
+  for i in 2..4 loop assert public.save_match(a, i, 0, 5, true, 0, 0, false) = 0; end loop;
+  assert public.save_match(a, 5, 0, 5, true, 0, 0, false) = 1, 'not picked after five';
+  for i in 6..9 loop assert public.save_match(a, i, 23, 30, true, 2, 0, false) = 1; end loop;
+  assert public.save_match(a, 10, 23, 30, true, 2, 0, false) = 2;
+  for i in 11..14 loop assert public.save_match(a, i, 40, 60, true, 4, 0, false, null, 0, true, 30, 60, true, 2, 0) = 2; end loop;
+  assert public.save_match(a, 15, 40, 60, true, 4, 0, false, null, 0, true, 30, 60, true, 2, 0) = 2, 'picked without the fifties';
+  assert public.save_match(a, 16, 60, 60, true, 4, 0, false, null, 0, true, 30, 60, true, 2, 0) = 2;
+  assert public.save_match(a, 17, 55, 60, true, 4, 0, false, null, 0, true, 30, 60, true, 2, 0) = 3, 'not picked with them';
+
   -- guessing
   for i in 1..12 loop j := public.log_in('Bob', 'guess' || i); end loop;
   assert j ->> 'error' like 'Too many wrong passwords%';

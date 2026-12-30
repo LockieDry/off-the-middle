@@ -151,6 +151,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .form .bar i { display: block; height: 100%; background: var(--willow); }
 .form ol { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin: 6px 0 0; padding: 0; list-style: none; }
 .form li { text-align: center; padding: 4px 0; border-radius: 3px; background: var(--board-2); font-variant-numeric: tabular-nums; }
+.form li.fifty { color: var(--willow); font-weight: 600; }
 .form li.none { background: none; box-shadow: inset 0 0 0 1px rgba(240, 233, 210, .16); color: transparent; }
 .form .order { margin: 7px 0 0; font-size: 15px; color: var(--dim); }
 .form .risk { margin: 7px 0 0; font-size: 15px; color: #f0a08f; }

@@ -26,7 +26,7 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
     if (!ok) throw new Error(`two devices: ${what}`);
   };
   const c = C.fromSaved(saved(all));
-  check('opens', runs(c) === '30,25,40,10,12,60,44' && c.sent === 7 && c.stage === 2);
+  check('opens', runs(c) === '30,25,40,10,12,60,44' && c.sent === 7 && c.stage === 1 && c.since === 5);
   const b = C.fromSaved(saved(all.slice(0, 2)));
   b.log.push(inn(99, 0));
   C.merge(b, saved(all.slice(0, 3)));
@@ -35,9 +35,9 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   d.log.push(all[2]);
   check('no repeats', !C.merge(d, saved(all.slice(0, 3))) && runs(d) === '30,25,40' && d.sent === 3);
   check('nothing new', !C.merge(d, saved(all.slice(0, 3))));
-  const e = C.fromSaved(saved(all.slice(0, 2)));
+  const e = C.fromSaved(saved(all.slice(0, 4)));
   C.open(e, CK.rng(1));
-  C.merge(e, saved(all.slice(0, 3)));
+  C.merge(e, saved(all.slice(0, 5)));
   check('live match from an old level is dropped', e.stage === 1 && !e.live);
 }
 // The batting order: start at 5, up with runs, down without, and the same from any device.
@@ -107,9 +107,44 @@ for (const [before, runs, want] of [[0, 1, false], [0, 2, true], [2, 3, false], 
   check('not if you were not out in one', saved.move === 0 && saved.c.stage === 1);
   check('nor down the order', go([4, 4, 4].map((r) => inn(r)).concat(inn(3, ''))).spot === 5 && go([4, 4, 4, 4].map((r) => inn(r))).spot === 6);
   check('nor in the way of going up', go([23, 23, 23, 23, 2, 23].map((r, k) => inn(r, k === 4 ? '' : 'b'))).move === 1 && go([22, 22, 22, 2, 22].map((r, k) => inn(r, k === 3 ? '' : 'b'))).spot === 4);
-  check('a good not out counts', go([60, 60].map((r) => inn(r, ''))).move === 1);
+  check('a good not out counts', go([60, 10, 10, 10, 60].map((r) => inn(r, ''))).move === 1);
   const five = C.form({ log: [30, 25, 28, 21].map((r) => inn(r)).concat(inn(6, ''), inn(5, '')), since: 0, stage: 1 });
   check('low ones still help if there is nothing better', five.runs === 104 && five.spared && C.form({ log: [inn(30), inn(6, '')], since: 0, stage: 1 }).runs === 36);
+}
+// Picked on several innings, not one good day. From State it takes ten, with two fifties.
+{
+  const check = (what, ok) => {
+    if (!ok) throw new Error(`picked: ${what}`);
+  };
+  // After how many innings you go up from `stage`, or 0.
+  const after = (stage, list) => {
+    const c = Object.assign(C.create('x', 'India'), { stage });
+    for (const [k, r] of list.entries()) {
+      c.log.push({ s: stage, r, b: 40, o: 'b', f: 0, x: 0 });
+      if (C.review(c) === 1) return k + 1;
+    }
+    return 0;
+  };
+  check('one big score is not enough', after(0, [120, 0, 0, 0]) === 0 && after(0, [120, 0, 0, 0, 0]) === 5);
+  check('nor at District', after(1, [150, 20]) === 0 && after(1, [23, 23, 23, 23, 23]) === 5);
+  const ten = [60, 55, 16, 16, 16, 16, 16, 16, 16, 5];
+  check('250 from ten with two fifties', after(2, ten) === 0 && after(2, [...ten.slice(0, 9), 25]) === 10);
+  check('not without the fifties', after(2, Array(20).fill(30)) === 0 && after(2, [200, ...Array(9).fill(20)]) === 0);
+  check('not before the tenth', after(2, [150, 150, 40]) === 0);
+  const two = Object.assign(C.create('x', 'India'), { stage: 2 });
+  for (let k = 0; k < 5; k++) two.log.push({ s: 2, r: 52, b: 60, o: 'b', f: 0, x: 0, t: { r: 10, b: 20, o: 'b', f: 0, x: 0 } });
+  check('both innings of a match count', C.chase(two).picked && C.chase(two).played === 10);
+  // A page left open since the old rules thinks it has been picked: the database knows better.
+  const log = [0, 1].flatMap((s) => Array.from({ length: 5 }, () => ({ s, r: 30, b: 40, o: 'out', f: 0, x: 0, w: false })));
+  const old = C.fromSaved({ id: 'a', name: 'x', country: 'India', stage: 2, since: 10, log });
+  Object.assign(old, { stage: 3, since: 8 });
+  C.open(old, CK.rng(1));
+  const db = { id: 'a', name: 'x', country: 'India', stage: 2, since: 10, log };
+  check('the database has the last word', C.merge(old, db) && old.stage === 2 && old.since === 10 && !old.live && !C.merge(old, db));
+  old.stage = 3;
+  old.log.push({ s: 3, r: 5, b: 9, o: 'out', f: 0, x: 0 });
+  C.merge(old, db);
+  check('but not over a match it has yet to hear about', old.stage === 3);
 }
 // A career saved under older rules keeps the levels it had, and goes on from there.
 {

@@ -202,6 +202,10 @@ declare
   faced bigint;
   form int;
   innings int;
+  played int;
+  span int; -- how many innings they look at before picking you
+  chase int; -- runs that count towards the next level
+  fifties int;
   top int;
   more int; -- extra runs the selectors want from an older player
 begin
@@ -254,7 +258,22 @@ begin
   -- Careers start at 17 and ten matches are a year: DEBUT, YEAR, DOUBT and MORE in js/career.js.
   -- Being dropped by the local club ends a career in the browser; here it just stays there.
   more := 10 * greatest(0, 17 + p_match / 10 - 34);
-  if c.stage < 3 and form >= (array[90, 115, 145])[c.stage + 1] + more then
+  -- To go up: `need` runs from the last `over` innings, `fifties` of them fifty or more, having
+  -- played that many. Low not outs are left out in the same way.
+  select (array[5, 5, 10])[c.stage + 1] into span;
+  with f as (
+    select e.runs, e.is_out or e.runs >= (array[16, 20, 25, 30])[c.stage + 1] as kept, i.match, e.nth
+    from public.career_innings i, lateral (values (1, i.runs, i.is_out), (2, i.runs2, i.is_out2)) e(nth, runs, is_out)
+    where i.career = c.id and i.match > c.since and e.runs is not null
+  ), a as (
+    select sum(x.runs) as runs from (select f.runs from f order by f.match desc, f.nth desc limit span) x
+  ), b as (
+    -- Every fifty in the other list is in this one too.
+    select sum(x.runs) as runs, count(*) filter (where x.runs >= 50) as tall from (select f.runs from f where f.kept order by f.match desc, f.nth desc limit span) x
+  )
+  select greatest(a.runs, b.runs), b.tall, (select count(*) from f) into chase, fifties, played from a, b;
+  if c.stage < 3 and played >= span and chase >= (array[90, 115, 250])[c.stage + 1] + more * span / 5
+    and fifties >= (array[0, 0, 2])[c.stage + 1] then
     c.stage := c.stage + 1;
     c.since := p_match;
   elsif c.stage > 0 and innings >= 5 and form < (array[0, 25, 35, 45])[c.stage + 1] + more
