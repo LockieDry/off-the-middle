@@ -1939,9 +1939,10 @@
       this.time += dt;
       this.input.measure();
       if (this.input.touch && (this.phase === 'wait' || this.phase === 'runup')) this.input.settle(dt, now);
-      // Clear the screen for the ball: small screens hide the panels until it is over.
+      // Clear the screen for the ball: small screens hide the last-ball panel until it is over, and fade the map.
       const busy = this.live() && (this.phase === 'runup' || this.phase === 'flight');
       if (busy !== this.busy) document.body.classList.toggle('busy', (this.busy = busy));
+      document.body.classList.toggle('incoming', busy && this.phase === 'flight');
       document.body.classList.toggle('salute', !!this.salute);
       document.body.classList.toggle('review', !!this.replay);
       const aspect = this.input.w / this.input.h;

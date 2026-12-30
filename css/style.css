@@ -377,10 +377,12 @@ body.lost { background: var(--board); }
 @media (prefers-reduced-motion: reduce) { #call, #cut, #hud { transition: none; } }
 
 /* ---- phones ----
-   One slim score strip. The map and the last-ball panel only show between balls. */
+   One slim score strip. The last-ball panel only shows between balls. The map is always
+   there, but see-through while the ball is on its way. */
 @media (max-width: 600px), (max-height: 500px) {
   .touch #map, .touch #card { transition: opacity .18s; }
-  .touch.busy #map, .touch.busy #hud #card, .touch.busy #call { opacity: 0; }
+  .touch.busy #hud #card, .touch.busy #call { opacity: 0; }
+  .touch.incoming #map { opacity: .4; }
   .touch #hud #score { left: calc(8px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); padding: 5px 8px 6px; min-width: 0; }
   .touch #tiles { gap: 14px; }
   .touch .tile { flex: none; display: flex; flex-direction: column; text-align: left; }
