@@ -48,6 +48,7 @@
           if (!$(form).hidden) $(form).querySelector('input').focus();
         });
       }
+      $('alertBtn').addEventListener('click', () => this.setAlerts(!this.game.opts.phone));
       $('makeForm').addEventListener('submit', (e) => {
         e.preventDefault();
         this.makeLeague();
@@ -114,6 +115,7 @@
         }
       } catch (e) { /* offline: carry on with what this device remembers */ }
       if (g.phase === 'menu') g.sync();
+      if (this.me && g.opts.phone) CK.App.alerts('renew');
       this.invite();
     }
 
@@ -177,6 +179,7 @@
     }
 
     logOut() {
+      this.setAlerts(false);
       this.me = null;
       this.leagues = [];
       this.hidden = [];
@@ -266,6 +269,53 @@
       this.render();
     }
 
+    // ---- alerts, in the iPhone app ----------------------------------------------------
+    // opts.phone is this phone's address for alerts, there only while they are on.
+    setAlerts(on) {
+      const { opts } = this.game;
+      $('alertNote').textContent = '';
+      if (on) return CK.App.alerts('ask');
+      if (!opts.phone) return;
+      if (this.me) CK.Scores.dropDevice(this.me.id, opts.phone).catch(() => {});
+      delete opts.phone;
+      this.game.save();
+      this.render();
+    }
+
+    // What the phone said: { token, sandbox }, or { no: 'denied' } or { no: 'failed' }.
+    async alerts(got) {
+      const { opts } = this.game;
+      const note = $('alertNote');
+      if (!this.me) return;
+      if (got.no) {
+        note.textContent = got.no === 'denied' ? 'Alerts are turned off for Sticky Wicket. ' : 'Your phone couldn\'t turn alerts on. Try again later.';
+        if (got.no === 'denied') {
+          const said = note.textContent;
+          this.setAlerts(false);
+          note.textContent = said;
+          note.append(button('Open Settings', () => CK.App.alerts('settings')));
+        }
+        return;
+      }
+      try {
+        await CK.Scores.saveDevice(this.me.id, got.token, !!got.sandbox);
+        opts.phone = got.token;
+        this.game.save();
+        note.textContent = '';
+      } catch (e) {
+        if (!opts.phone) note.textContent = why(e);
+      }
+      this.render();
+    }
+
+    // An alert was tapped: show that league, unless they're batting.
+    fromAlert(league) {
+      if (this.leagues.some((l) => l.id === league)) this.show(league);
+      if (this.game.phase !== 'menu') return;
+      this.render();
+      this.game.go('boardPage');
+    }
+
     // ---- leagues --------------------------------------------------------------------
     // Do something to a league, then show how things stand.
     async act(note, go, done) {
@@ -340,6 +390,10 @@
       $('boardLeagues').textContent = this.leagues.length ? 'Your leagues' : 'Make a private league';
       $('leagueWhy').hidden = !!this.me;
       $('leagueTools').hidden = !this.me;
+      $('alertRow').hidden = !CK.App.here || !this.me || !this.leagues.length;
+      $('alertBtn').textContent = g.opts.phone ? 'On' : 'Off';
+      $('alertBtn').classList.toggle('on', !!g.opts.phone);
+      $('alertBtn').setAttribute('aria-pressed', !!g.opts.phone);
       $('leagueHint').textContent = this.leagues.length === 1 ? this.leagues[0].name : this.leagues.length ? String(this.leagues.length) : 'Play your friends';
       $('leagueList').replaceChildren(...(this.me ? this.leagues : []).map((l) => this.row(l)));
       for (const box of document.querySelectorAll('.scope')) {

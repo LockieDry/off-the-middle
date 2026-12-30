@@ -1,4 +1,5 @@
 import UIKit
+import UserNotifications
 
 @main
 class AppDelegate: UIResponder, UIApplicationDelegate {
@@ -6,6 +7,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let scene = UISceneConfiguration(name: nil, sessionRole: session.role)
         scene.delegateClass = SceneDelegate.self
         return scene
+    }
+
+    // Alerts when someone in your league makes a hundred: see Alerts.swift.
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        UNUserNotificationCenter.current().delegate = Alerts.shared
+        return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        Alerts.shared.registered(token)
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        Alerts.shared.answer(["no": "failed"])
     }
 }
 

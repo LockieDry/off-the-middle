@@ -1,4 +1,4 @@
--- Careers for Sticky Wicket. Run after players.sql and scores.sql. Safe to run again.
+-- Careers for Sticky Wicket. Run after players.sql, alerts.sql and scores.sql. Safe to run again.
 --
 -- The browser sends each finished match in order. The rules for being picked and
 -- dropped are applied here too, so nobody can just claim to be a Test player. They
@@ -282,6 +282,8 @@ begin
     c.since := p_match;
   end if;
   update public.careers set stage = c.stage, since = c.since, matches = p_match, played_at = now() where id = c.id;
+  perform public.tell_tons(c.player, c.name, (select i.stage from public.career_innings i where i.career = c.id and i.match = p_match),
+    p_runs, p_out, case when p_balls2 is not null then p_runs2 end, p_out2); -- alerts.sql
   return c.stage;
 end $$;
 

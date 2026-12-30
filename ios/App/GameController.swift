@@ -9,7 +9,7 @@ import WebKit
 final class GameController: UIViewController {
     private let site = "https://lockiedry.github.io/off-the-middle/"
     private var web: WKWebView!
-    private var ready = false // the game has loaded
+    private(set) var ready = false // the game has loaded
     private var league: String? // an invitation to show when it does
     private let tap = UIImpactFeedbackGenerator(style: .medium)
 
@@ -37,6 +37,7 @@ final class GameController: UIViewController {
         if #available(iOS 16.4, *) { web.isInspectable = true }
         #endif
         view.addSubview(web)
+        Alerts.shared.game = self
         start()
         tap.prepare()
     }
@@ -58,7 +59,13 @@ final class GameController: UIViewController {
             if web != nil { start() }
             return
         }
-        web.evaluateJavaScript("CK.game.players.follow('\(code)')")
+        web.evaluateJavaScript("void CK.game.players.follow('\(code)')")
+    }
+
+    /// Calls one of the methods of js/players.js.
+    func tell(_ method: String, _ said: Any) {
+        guard let data = try? JSONSerialization.data(withJSONObject: said, options: .fragmentsAllowed), let json = String(data: data, encoding: .utf8) else { return }
+        web.evaluateJavaScript("void CK.game.players.\(method)(\(json))")
     }
 
     // Batting happens near the bottom edge, where a swipe would otherwise leave the app.
@@ -70,6 +77,7 @@ final class GameController: UIViewController {
             tap.impactOccurred(intensity: 0.35 + 0.65 * min(1, max(0, force)))
             tap.prepare()
         }
+        if let what = said["alerts"] as? String { Alerts.shared.hear(what) }
         if let text = said["share"] as? String {
             var things: [Any] = [text]
             if let link = (said["url"] as? String).flatMap(URL.init(string:)) { things.append(link) }
@@ -104,6 +112,7 @@ extension GameController: WKNavigationDelegate, WKUIDelegate {
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
+        Alerts.shared.ready()
         #if DEBUG
         // For trying things by hand:  SIMCTL_CHILD_TRY='CK.App.buzz(1)' xcrun simctl launch …
         if let js = ProcessInfo.processInfo.environment["TRY"] { webView.evaluateJavaScript(js) }

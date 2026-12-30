@@ -200,6 +200,8 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #inviteWhat { font-size: 18px; line-height: 1.35; }
 #invite .go { margin-top: 12px; }
 #inviteApp a { box-sizing: border-box; padding: 11px; border-radius: 4px; background: var(--board); color: var(--cream); text-align: center; text-decoration: none; }
+#alertRow { margin-top: 16px; }
+#alertRow button { flex: none; }
 /* Leagues: one line each, and who's in it when tapped. */
 #leagueList { list-style: none; margin-top: 0; margin-bottom: 0; padding: 0; }
 #leagueList > li { padding: 4px 0; }
@@ -243,7 +245,7 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #bioTools:not(:empty) { margin-top: 26px; padding-top: 14px; border-top: 1px solid rgba(240, 233, 210, .14); }
 .links { display: flex; justify-content: center; gap: 22px; margin: 16px 0 0; font-size: 15px; }
 .links a { padding: 8px 4px; color: var(--dim); }
-#passNote:empty, #cNote:empty, #lNote:empty, #lHelp:empty, #leagueNote:empty, #inviteNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
+#passNote:empty, #cNote:empty, #lNote:empty, #lHelp:empty, #leagueNote:empty, #alertNote:empty, #inviteNote:empty, #cMore:empty, #cMoney:empty, #sumPay:empty { display: none; }
 #cMoney, #sumPay { margin-top: 10px; margin-bottom: 0; font-size: 15px; }
 #cMoney b, #sumPay b { color: var(--willow); font-size: 18px; }
 #cTable th, #cTable td { width: auto; text-align: right; color: inherit; font-size: 14px; }

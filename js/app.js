@@ -24,5 +24,10 @@
       if (app) app.postMessage({ share: text, url });
       return !!app;
     },
+    // Alerts. 'ask' brings up the phone's own question the first time, 'renew' never does,
+    // 'settings' opens the phone's settings. Answers go to CK.game.players.alerts().
+    alerts(what) {
+      if (app) app.postMessage({ alerts: what });
+    },
   };
 })(window);

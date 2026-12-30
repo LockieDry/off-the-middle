@@ -39,6 +39,11 @@
     careerPlayer: (id) => call('career_player', { p_career: id }),
     retireCareer: (id) => call('retire_career', { p_career: id }),
     saveDeals: (id, deals) => call('save_deals', { p_career: id, p_deals: deals }),
+    // Alerts on the iPhone app: supabase/alerts.sql.
+    saveDevice: (player, token, sandbox) => call('save_device', { p_player: player, p_token: token, p_sandbox: sandbox }),
+    dropDevice: (player, token) => call('drop_device', { p_player: player, p_token: token }),
+    // Someone made a hundred: ask for the alerts to be sent. Nothing waits for it.
+    knock: () => fetch(`${URL}/functions/v1/tons`, { method: 'POST', headers: { apikey: KEY }, keepalive: true }).catch(() => {}),
     saveHand: (id, left) => call('save_hand', { p_career: id, p_left: left }),
     // Opponents, dismissals and results, for match histories. A player's page, by name.
     saveDetails: (id, details) => call('save_details', { p_career: id, p_details: details }),

@@ -9,7 +9,7 @@
 <link rel="icon" href="img/icon.svg?v=d72641e1" type="image/svg+xml">
 <link rel="icon" href="img/icon-192.png?v=0a392fb0" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/icon-180.png?v=fed01bc8">
-<link rel="stylesheet" href="css/style.css?v=3aef40c4">
+<link rel="stylesheet" href="css/style.css?v=f7ac1bc6">
 </head>
 <body>
 <canvas id="view" aria-label="Cricket ground, seen from behind the batter"></canvas>
@@ -187,6 +187,8 @@
             <form id="makeForm" hidden><input id="leagueName" type="text" maxlength="24" autocomplete="off" placeholder="Thursday Nets" aria-label="League name"><button>Make it</button></form>
             <form id="codeForm" hidden><input id="codeIn" type="text" maxlength="120" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABC234" aria-label="League code"><button>Join</button></form>
           </div>
+          <div class="set" id="alertRow" hidden><span>Alert me when someone makes a hundred</span><button type="button" id="alertBtn" aria-pressed="false">Off</button></div>
+          <p class="note" id="alertNote" role="status"></p>
           <p class="note" id="leagueNote" role="status"></p>
         
   </section>
@@ -293,7 +295,7 @@
   <button id="reload" class="go">Reload</button>
 </div>
 <p id="fatal" hidden></p>
-<script src="js/app.js?v=26440b98"></script>
+<script src="js/app.js?v=2eb898c1"></script>
 <script src="js/math.js?v=476fe4f7"></script>
 <script src="js/physics.js?v=0532b498"></script>
 <script src="js/strokes.js?v=f27845c9"></script>
@@ -306,8 +308,8 @@
 <script src="js/input.js?v=af56193b"></script>
 <script src="js/audio.js?v=db6e965b"></script>
 <script src="js/hud.js?v=d0c58236"></script>
-<script src="js/scores.js?v=8ee73d99"></script>
-<script src="js/players.js?v=74886524"></script>
+<script src="js/scores.js?v=5a859177"></script>
+<script src="js/players.js?v=f4396344"></script>
 <script src="js/update.js?v=0972067a"></script>
 <script src="js/sponsors.js?v=4a3b8437"></script>
 <script src="js/conditions.js?v=6ea61d08"></script>
@@ -316,6 +318,6 @@
 <script src="js/career.js?v=ea522ec9"></script>
 <script src="js/scorecard.js?v=385cf591"></script>
 <script src="js/player.js?v=37196b7b"></script>
-<script src="js/game.js?v=a2fe8bef"></script>
+<script src="js/game.js?v=7a7c1a09"></script>
 </body>
 </html>

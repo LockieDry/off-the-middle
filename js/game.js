@@ -503,9 +503,11 @@
         // Out of step and mid-innings: wait until the innings is over.
         if (saved && saved.log.length > c.sent) return;
         while (c.sent < c.log.length) {
-          await CK.Scores.saveMatch(c.id, c.sent + 1, c.log[c.sent]);
+          const i = c.log[c.sent];
+          await CK.Scores.saveMatch(c.id, c.sent + 1, i);
           c.sent++;
           keep();
+          if (i.r >= 100 || (i.t && i.t.r >= 100)) CK.Scores.knock();
         }
         if (together && !CK.Sponsors.same(CK.Sponsors.tidy(c), saved.deals)) await CK.Scores.saveDeals(c.id, CK.Sponsors.tidy(c));
         if (c.handDue) {

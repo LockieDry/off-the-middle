@@ -3,3 +3,5 @@ supabase/.temp/
 __pycache__/
 *.json.gz
 back.sql
+*.p8
+xcuserdata/

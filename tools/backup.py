@@ -17,6 +17,8 @@ KEEP = 30  # days, as promised in privacy.html
 # Every table, each after the ones it points to.
 TABLES = ['players', 'leagues', 'league_members', 'hidden_players', 'reports', 'career_misses',
           'careers', 'career_innings', 'attempts', 'scores']
+# Not kept: phones wanting alerts, which the app adds again when it opens, and alerts waiting to go.
+SKIP = {'devices', 'tons'}
 PRECIOUS = ['players', 'careers', 'career_innings', 'leagues']
 
 
@@ -30,8 +32,8 @@ select data, md5(data) as sum, (select json_agg(tablename) from pg_tables where 
 def check(data, md5, tables):
     if hashlib.md5(data.encode()).hexdigest() != md5:
         raise SystemExit('the copy is damaged: its checksum is wrong')
-    if set(tables) != set(TABLES):
-        raise SystemExit(f'the tables have changed, so update TABLES: {sorted(set(tables) ^ set(TABLES))}')
+    if set(tables) - SKIP != set(TABLES):
+        raise SystemExit(f'the tables have changed, so update TABLES: {sorted((set(tables) - SKIP) ^ set(TABLES))}')
     return json.loads(data)
 
 
@@ -117,7 +119,7 @@ def restore(rows, player=None):
                     ' where exists (select 1 from public.leagues l where l.id = r.league)\n'
                     '    and not exists (select 1 from public.league_members m where m.league = r.league and m.player = r.player)')
     else:
-        out += f'truncate {", ".join("public." + t for t in TABLES)};\n'
+        out += f'truncate {", ".join("public." + t for t in TABLES)} cascade;\n'
         for t in TABLES:
             out += fill(t, rows[t])
         for t in ('reports', 'scores'):

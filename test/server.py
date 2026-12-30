@@ -13,7 +13,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DIR = tempfile.mkdtemp(prefix='sw', dir='/tmp')  # sockets need a short path
 os.environ['LC_ALL'] = 'C'  # Postgres won't start on a Mac without one
-FILES = ['players', 'scores', 'careers']
+FILES = ['players', 'alerts', 'scores', 'careers']
 
 
 def psql(sql=None, file=None, role=None):
@@ -33,7 +33,7 @@ def begin():
     subprocess.run(['pg_ctl', '-D', f'{DIR}/db', '-w', '-l', f'{DIR}/log', '-o', f"-k {DIR} -c listen_addresses=''", 'start'], stdout=subprocess.DEVNULL)
     if not os.path.exists(f'{DIR}/db/postmaster.pid'):
         raise SystemExit(open(f'{DIR}/log').read())
-    must(psql('create role anon; create role authenticated;'))
+    must(psql('create role anon; create role authenticated; create role service_role;'))
     for _ in range(2):  # they must be safe to run again
         for f in FILES:
             must(psql(file=f'{ROOT}/supabase/{f}.sql'))

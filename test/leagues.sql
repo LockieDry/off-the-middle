@@ -199,10 +199,64 @@ end $$;
 do $$
 declare t text; f text;
 begin
-  foreach t in array array['players', 'leagues', 'league_members', 'career_misses', 'careers', 'career_innings', 'scores', 'attempts', 'hidden_players', 'reports'] loop
+  foreach t in array array['devices', 'tons', 'players', 'leagues', 'league_members', 'career_misses', 'careers', 'career_innings', 'scores', 'attempts', 'hidden_players', 'reports'] loop
     assert not has_table_privilege('anon', 'public.' || t, 'select, insert, update, delete'), t;
   end loop;
-  foreach f in array array['check_password(text,text)', 'league_names(uuid,uuid)', 'my_leagues(uuid)', 'career_hash(text)', 'new_code()', 'new_career(text,text)', 'name_taken(text)', 'rude(text)'] loop
+  foreach f in array array['take_tons()', 'lose_devices(text[])', 'tell_tons(uuid,text,int,int,boolean,int,boolean)', 'check_password(text,text)', 'league_names(uuid,uuid)', 'my_leagues(uuid)', 'career_hash(text)', 'new_code()', 'new_career(text,text)', 'name_taken(text)', 'rude(text)'] loop
     assert not has_function_privilege('anon', 'public.' || f, 'execute'), f;
   end loop;
+end $$;
+
+-- Alerts for hundreds.
+do $$
+declare
+  dee uuid; eve uuid; fay uuid; gus uuid; l uuid; l2 uuid; c uuid; code text; r record;
+  one text := repeat('a1', 32); two text := repeat('b2', 32); three text := repeat('c3', 32);
+begin
+  dee := public.sign_up('Dora', 'secret1') ->> 'id'; eve := public.sign_up('Evie', 'secret1') ->> 'id';
+  fay := public.sign_up('Faye', 'secret1') ->> 'id'; gus := public.sign_up('Gary', 'secret1') ->> 'id';
+  perform public.make_league(dee, 'Nets One'); perform public.make_league(dee, 'Nets Two');
+  select le.id, le.code into l, code from public.leagues le where le.name = 'Nets One'; perform public.join_league(eve, code); perform public.join_league(fay, code);
+  select le.id, le.code into l2, code from public.leagues le where le.name = 'Nets Two'; perform public.join_league(eve, code);
+  perform public.save_device(dee, repeat('d4', 32)); perform public.save_device(eve, one, true); perform public.save_device(eve, two);
+  perform public.save_device(fay, three); perform public.save_device(gus, repeat('e5', 32));
+  c := public.begin_career(dee, 'England');
+  update public.careers set stage = 2, created_at = now() - interval '9 days' where id = c;
+  perform public.save_match(c, 1, 99, 200, true, 9, 0, false);
+  assert (select count(*) from public.take_tons()) = 0, 'ninety-nine is not a hundred';
+  perform public.save_match(c, 2, 104, 200, false, 9, 0, false);
+  perform public.save_match(c, 2, 104, 200, false, 9, 0, false); -- sent twice
+  -- Eve has two phones and shares two leagues; Dee made it; Gus is not in either.
+  assert (select array_agg(t.device order by t.device) from public.tons t) = array[one, two, three], 'the wrong phones';
+  select * into r from public.take_tons() t where t.device = one;
+  assert r.title = 'A hundred for Dora' and r.body = '104 not out for State' and r.sandbox and r.league = l, r::text;
+  assert (select count(*) from public.tons) = 0, 'still waiting after being taken';
+  perform public.hide_player(fay, 'Dora');
+  perform public.save_match(c, 3, 20, 60, true, 2, 0, false, null, 0, true, 215, 400, true, 9, 0);
+  assert (select count(*) from public.tons t where t.device = three) = 0, 'told about someone hidden';
+  assert (select t.title || '/' || t.body from public.tons t where t.device = one) = 'A double hundred for Dora/215 for State';
+  delete from public.tons;
+  update public.careers set stage = 3, since = 3 where id = c;
+  perform public.save_match(c, 4, 101, 200, true, 2, 0, false, null, 0, true, 120, 400, false, 9, 0);
+  assert (select t.title || '/' || t.body from public.tons t where t.device = one) = 'A hundred in each innings for Dora/101 and 120 not out in a Test match';
+  update public.tons set at = now() - interval '2 days';
+  assert (select count(*) from public.take_tons()) = 0, 'old news';
+  -- off, moved to someone else, gone, and too many
+  assert not public.drop_device(dee, one), 'turned off someone else''s phone';
+  assert public.drop_device(eve, one);
+  perform public.save_device(gus, two);
+  assert (select d.player from public.devices d where d.token = two) = gus;
+  perform public.lose_devices(array[two]);
+  assert not exists (select 1 from public.devices d where d.token = two);
+  for i in 10..21 loop perform public.save_device(gus, repeat(i::text, 32)); end loop;
+  assert (select count(*) from public.devices d where d.player = gus) = 10 and exists (select 1 from public.devices d where d.token = repeat('21', 32));
+  perform pg_temp.fails(format('select public.save_device(%L, %L)', gus, 'nope'), 'That isn%');
+  perform pg_temp.fails(format('select public.save_device(%L, %L)', gen_random_uuid(), one), 'Log in%');
+  perform public.delete_player(gus, 'secret1');
+  assert not exists (select 1 from public.devices d where d.player = gus), 'phones kept after deleting';
+  -- trouble with alerts never loses a match
+  alter table public.tons rename to tons_away;
+  perform public.save_match(c, 5, 150, 200, true, 2, 0, false);
+  alter table public.tons_away rename to tons;
+  assert (select matches from public.careers where id = c) = 5;
 end $$;

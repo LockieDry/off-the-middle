@@ -33,7 +33,7 @@ then show your league first, with Everyone (one line per player) one tap away. W
 rename it and remove people, which also changes the link.
 
 It all lives in a Supabase project. The browser can only call the functions in
-`supabase/players.sql` (logins and leagues), `supabase/scores.sql` and
+`supabase/players.sql` (logins and leagues), `supabase/alerts.sql`, `supabase/scores.sql` and
 `supabase/careers.sql`, run in that order; the browser side is `js/scores.js` and
 `js/players.js`. Only a scrambled copy of each password is kept, and `players.sql` says
 how to reset a forgotten one. A career in progress is kept in the player's own browser.
@@ -89,6 +89,24 @@ already. Still to do once Apple has given the app its numbers: put its App Store
 for the ordinary web link to open the app by itself, add the Associated Domains capability
 and an `apple-app-site-association` file at `lockiedry.github.io/.well-known/`, which needs a
 repository called `lockiedry.github.io`.
+
+### Alerts for hundreds
+
+In the app, the Leagues page has a switch for being told when someone in your league makes a
+hundred. The phone's address goes in `devices`; `save_match` lines up a message in `tons` for
+each phone (`supabase/alerts.sql`); then the game knocks on `supabase/functions/tons`, which
+passes them to Apple. Check it with `node test/tons.js`. Phones aren't in the backups: each
+one adds itself again when the app opens.
+
+It sends nothing until it has a key. In the Apple Developer account: turn on Push
+Notifications for `io.github.lockiedry.stickywicket`, then under Keys make one for Apple Push
+Notifications service (Production, Team Scoped) and download the `.p8` file. Apple only lets
+you once; never put it in this folder. Then deploy the function and set its secrets, here or
+on the Supabase site under Edge Functions, Secrets:
+
+    supabase functions deploy tons --no-verify-jwt --project-ref vwrfcnmmxcofmwhifmuk
+    supabase secrets set --project-ref vwrfcnmmxcofmwhifmuk APNS_KEY="$(cat ~/Downloads/AuthKey_XXXX.p8)" \
+      APNS_KEY_ID=XXXX APNS_TEAM=XXXX APNS_TOPIC=io.github.lockiedry.stickywicket
 
 ## How batting works
 
