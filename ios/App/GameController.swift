@@ -11,6 +11,7 @@ final class GameController: UIViewController {
     private var web: WKWebView!
     private(set) var ready = false // the game has loaded
     private var league: String? // an invitation to show when it does
+    private var invited = false // a link to a league has been followed
     private let tap = UIImpactFeedbackGenerator(style: .medium)
 
     override func viewDidLoad() {
@@ -54,12 +55,33 @@ final class GameController: UIViewController {
     func follow(_ link: URL) {
         guard let code = URLComponents(url: link, resolvingAgainstBaseURL: false)?.queryItems?.first(where: { $0.name == "league" })?.value,
               code.range(of: "^[A-Za-z0-9]{1,12}$", options: .regularExpression) != nil else { return }
+        invited = true
+        uninvite()
         guard ready else {
             league = code
             if web != nil { start() }
             return
         }
         web.evaluateJavaScript("void CK.game.players.follow('\(code)')")
+    }
+
+    /// The first time the app is opened, by somebody with no player yet: were they invited?
+    private func welcome() {
+        let defaults = UserDefaults.standard
+        guard !defaults.bool(forKey: "opened") else { return }
+        defaults.set(true, forKey: "opened")
+        guard !invited, #available(iOS 16.0, *) else { return }
+        web.evaluateJavaScript("!CK.game.players.me") { [weak self] new, _ in
+            guard let self, new as? Bool == true, !self.invited else { return }
+            Invite.offer(in: self.view) { [weak self] code in
+                guard let self, let link = URL(string: "\(self.site)?league=\(code)") else { return }
+                self.follow(link)
+            }
+        }
+    }
+
+    private func uninvite() {
+        if #available(iOS 16.0, *) { view.subviews.compactMap { $0 as? Invite }.forEach { $0.leave() } }
     }
 
     /// Calls one of the methods of js/players.js.
@@ -77,6 +99,7 @@ final class GameController: UIViewController {
             tap.impactOccurred(intensity: 0.35 + 0.65 * min(1, max(0, force)))
             tap.prepare()
         }
+        if said["moved"] != nil { uninvite() }
         if let what = said["alerts"] as? String { Alerts.shared.hear(what) }
         if let text = said["share"] as? String {
             var things: [Any] = [text]
@@ -113,6 +136,7 @@ extension GameController: WKNavigationDelegate, WKUIDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         ready = true
         Alerts.shared.ready()
+        welcome()
         #if DEBUG
         // For trying things by hand:  SIMCTL_CHILD_TRY='CK.App.buzz(1)' xcrun simctl launch …
         if let js = ProcessInfo.processInfo.environment["TRY"] { webView.evaluateJavaScript(js) }

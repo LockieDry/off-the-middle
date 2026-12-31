@@ -9,7 +9,8 @@
     here: !!app,
     // The number in the app's App Store address. Until it has one, nobody is told about it.
     store: '',
-    // For someone with an iPhone who followed a link to a league in their browser.
+    // For someone with an iPhone who followed a link to a league in their browser. Getting the
+    // app copies the link too: see ios/App/Invite.swift.
     invitation(code) {
       if (app || !this.store || !/iPhone|iPod/.test(navigator.userAgent)) return null;
       return { get: `https://apps.apple.com/app/id${this.store}`, open: `stickywicket://join?league=${encodeURIComponent(code)}` };
@@ -23,6 +24,10 @@
     share(text, url) {
       if (app) app.postMessage({ share: text, url });
       return !!app;
+    },
+    // You've gone somewhere else, so the app can put away what it laid over the front page.
+    moved() {
+      if (app) app.postMessage({ moved: true });
     },
     // Alerts. 'ask' brings up the phone's own question the first time, 'renew' never does,
     // 'settings' opens the phone's settings. Answers go to CK.game.players.alerts().

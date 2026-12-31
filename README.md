@@ -90,6 +90,10 @@ for the ordinary web link to open the app by itself, add the Associated Domains 
 and an `apple-app-site-association` file at `lockiedry.github.io/.well-known/`, which needs a
 repository called `lockiedry.github.io`.
 
+The App Store doesn't pass a link on to an app it has just installed. So "Get the iPhone app"
+copies the invitation, and the first time the app opens it offers to paste it
+(`ios/App/Invite.swift`), if there is a link to paste and nobody has logged in.
+
 ### Alerts for hundreds
 
 In the app, the Leagues page has a switch for being told when someone in your league makes a

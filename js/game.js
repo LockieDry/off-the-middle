@@ -341,6 +341,7 @@
       const depth = ((history.state && history.state.depth) || 0) + 1;
       history.pushState({ sheet: name, depth }, '');
       this.sheet(name);
+      CK.App.moved();
       const close = $(name).querySelector('[data-close]');
       if (close) close.focus({ preventScroll: true });
     }
@@ -1088,6 +1089,7 @@
       this.sound.start();
       this.input.lock();
       this.screen(null);
+      CK.App.moved();
       this.paused = false;
       this.board = null;
       this.bat = new CK.Bat(this.level);

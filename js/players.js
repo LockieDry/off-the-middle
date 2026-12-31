@@ -42,6 +42,10 @@
       });
       $('inviteJoin').addEventListener('click', () => this.join(this.code, $('inviteNote')));
       $('inviteNo').addEventListener('click', () => this.answered());
+      // The App Store forgets where you came from, so the app asks for this when it first opens.
+      $('inviteGet').addEventListener('click', () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(`${location.origin}${location.pathname}?league=${this.code}`).catch(() => {});
+      });
       for (const [show, form] of [['newLeague', 'makeForm'], ['haveCode', 'codeForm']]) {
         $(show).addEventListener('click', () => {
           for (const f of ['makeForm', 'codeForm']) $(f).hidden = f !== form || !$(f).hidden;
