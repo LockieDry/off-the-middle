@@ -115,7 +115,7 @@ and the ball comes off however the bat was moving when they met:
 
 - where the bat is: middle, edge or miss
 - how fast it is moving: power (a still bat is a block)
-- which way it is moving: off side or leg side, or straight down for a ramp
+- which way it is moving: off side or leg side, or down for a glance to fine leg
 - how high the ball is: sideways swings at a rising ball are cuts and pulls
 - where the swing started: from the line of the ball it stays down, from below it goes up
 - when it arrives: early drags to leg and up, late slices to off and down

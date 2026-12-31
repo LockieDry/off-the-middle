@@ -179,7 +179,7 @@ window.STROKES = {
   sweep: [185, { ball: { lenZ: -3.6, lineX: -0.05 }, speed: 7.5 }],
   loft: [80, { loft: true, ball: { lenZ: -4.2, lineX: 0.1 } }],
   lateCut: [-40, { ball: { lenZ: -8, lineX: 0.5 } }],
-  ramp: [-90, { ball: { lenZ: -3.8, lineX: 0.05 } }],
+  glance: [-100, { ball: { lenZ: -5, lineX: -0.08 } }],
   miss: [-90, { off: [-0.24, 0], ball: { lenZ: -4.6, lineX: 0.35 } }],
 };
 const painted = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(r, 60))));

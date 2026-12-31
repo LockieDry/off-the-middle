@@ -54,7 +54,7 @@
     const sweep = s.cross * s.leg * s.low;
     return [
       bat.bodyX + 0.04 + 0.1 * f * smooth(0.1, 0.5, bat.x - bat.bodyX - 0.3) + 0.12 * b * (1 - s.leg * s.cross),
-      lerp(lerp(0.9 - 0.09 * f + 0.02 * b, 0.56, sweep), 0.7, s.ramp),
+      lerp(0.9 - 0.09 * f + 0.02 * b, 0.56, sweep),
       0.03 - 0.57 * f + 0.4 * b,
     ];
   };
@@ -101,14 +101,8 @@
     const z = plane + (0.62 * smooth(0, 1, q) - 0.12 * f) * depth;
     const k = (z - eye[2]) / (bat.planeZ - eye[2]);
     const S = [eye[0] + (bat.x - eye[0]) * k, eye[1] + (bat.y - eye[1]) * k, z];
-    let L = tip(mix(straight, crossed, s.cross), (S[1] - 0.62) / HANDS);
-    let W = faceAxis(s, L, 0, s.cross * (1 - smooth(0.35, 0.85, q)));
-    if (s.ramp > 0.001) {
-      // Ramp: blade laid flat, pointing down the pitch with its face to the sky.
-      L = mix(L, [0.16, -0.2, -0.96], s.ramp);
-      W = V.lerp(W, [1, 0, 0.16], s.ramp);
-      W = V.cross(L, V.norm(V.cross(W, L)));
-    }
+    const L = tip(mix(straight, crossed, s.cross), (S[1] - 0.62) / HANDS);
+    const W = faceAxis(s, L, 0, s.cross * (1 - smooth(0.35, 0.85, q)));
     return { S, L, W, q };
   }
 
@@ -129,13 +123,12 @@
     const s = k.stroke;
     const u = k.end * (1 - Math.pow(1 - clamp(k.t / k.T, 0, 1), 2.3));
     const [bx, , hz] = CK.hipOf(bat);
-    if (k.ramp) {
-      // Hands lift and the blade flicks up past the ear.
-      const H = [[0, k.H], [0.25, V.add(k.H, [0, 0.14, -0.02])], [0.6, [bx + 0.22, 1.2, hz - 0.36]], [1, [bx + 0.12, 1.42, hz - 0.28]]];
-      const B = [[0, k.L], [0.25, V.norm([0.12, 0.35, -0.93])], [0.6, V.norm([0.05, 0.95, -0.3])], [1, V.norm([-0.1, 0.8, 0.6])]];
+    if (k.glance) {
+      // The wrists turn the blade round to fine leg and it stops there, low, in front of the pad.
+      const H = [[0, k.H], [0.35, V.add(k.H, [-0.05, 0.03, -0.05])], [1, V.lerp(V.add(k.H, [-0.1, 0.05, -0.06]), [bx + 0.2, 1.05, hz - 0.36], 0.4)]];
+      const B = [[0, k.L], [0.35, V.norm([-0.2, -0.93, -0.3])], [1, V.norm([-0.58, -0.7, -0.42])]];
       const L = V.norm(along(B, u));
-      const n = V.norm(V.cross([1, 0, 0.1], L));
-      return { S: V.mad(along(H, u), L, HANDS), L, W: V.cross(L, n), u };
+      return { S: V.mad(along(H, u), L, HANDS), L, W: faceAxis({ ...s, yaw: s.yaw - 0.7 * u }, L, 0, 0), u };
     }
     const F = [Math.sin(s.yaw), 0, -Math.cos(s.yaw)];
     const drop = -0.3 * s.cross * s.leg * s.low;
@@ -175,7 +168,7 @@
   CK.shotName = function (hit) {
     const s = hit.stroke;
     const back = hit.foot < -0.25;
-    if (hit.ramp) return 'Ramp';
+    if (hit.glance > 0.5) return hit.y > 1.25 ? 'Fine hook' : 'Leg glance';
     if (hit.commit < 0.35) return back ? 'Back-foot defence' : 'Forward defence';
     if (s.cross > 0.5) {
       if (s.leg > 0.5) return s.low > 0.5 ? 'Sweep' : hit.y > 1.25 ? 'Hook' : 'Pull';

@@ -125,7 +125,7 @@
       this.bowler = this.bowlers[Math.max(0, k)];
       this.setView();
       for (const [side, x] of [['leg', left ? 276 : 44], ['off', left ? 44 : 276]]) document.querySelectorAll(`#compass .${side}`).forEach((el) => el.setAttribute('x', x));
-      $('compass').setAttribute('aria-label', `Swing directions: up drives it straight along the ground, down ramps it over the keeper, left goes to the ${left ? 'off' : 'leg'} side, right goes to the ${left ? 'leg' : 'off'} side, holding still blocks. Start below the ball to hit it in the air`);
+      $('compass').setAttribute('aria-label', `Swing directions: up drives it straight along the ground, down glances it to fine leg, left goes to the ${left ? 'off' : 'leg'} side, right goes to the ${left ? 'leg' : 'off'} side, holding still blocks. Start below the ball to hit it in the air`);
     }
 
     // In the nets at the easier levels the bowling meets you where you are: two
@@ -1865,13 +1865,13 @@
         ms: t.swung ? t.ms : undefined,
       };
       if (h) {
-        card.verdict = h.kind === 'glove' ? 'Off the glove' : h.kind === 'edge' ? `Thin ${this.edgeName(h)}` : h.kind === 'thick' ? `Thick ${this.edgeName(h)}` : h.commit < 0.35 ? 'Solid in defence' : h.middle > 0.72 ? 'Out of the middle' : h.v > 0.09 ? 'Off the toe' : h.v < -0.16 ? 'High on the bat' : 'Good contact';
+        card.verdict = h.kind === 'glove' ? 'Off the glove' : h.leading ? 'Leading edge' : h.kind === 'edge' ? `Thin ${this.edgeName(h)}` : h.kind === 'thick' ? `Thick ${this.edgeName(h)}` : h.commit < 0.35 ? 'Solid in defence' : h.middle > 0.72 ? 'Out of the middle' : h.v > 0.09 ? 'Off the toe' : h.v < -0.16 ? 'High on the bat' : 'Good contact';
         card.shot = CK.shotName(h);
       } else card.verdict = t.swung ? 'Missed' : 'No contact';
       if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? 'Start the swing sooner' : 'Let it come to you';
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
       else if (h && !this.autoFeet && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
-      else if (h && h.ramp && h.middle < 0.6) card.tip = 'Get right behind the line to ramp it';
+      else if (h && h.glance > 0.5 && (h.leading || h.middle < 0.6)) card.tip = h.leading ? 'Glance the ones on your legs' : 'Get right behind the line to glance it';
       else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = 'You got under it, so it went up';
       this.hud.card(card);
     }

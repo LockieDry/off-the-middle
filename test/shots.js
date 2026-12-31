@@ -8,7 +8,7 @@ const CK = globalThis.CK;
 const level = CK.LEVELS[process.argv[2] || 'test'];
 const BALLS = {
   'yorker': [-0.4, 0.05], 'full, on the stumps': [-3.6, 0.08], 'full, wide': [-3.6, 0.5], 'good length': [-5.8, 0.2],
-  'short, wide': [-7.8, 0.55], 'short, at the body': [-8, 0], 'bouncer': [-9.6, 0.02],
+  'on the legs': [-4.6, -0.12], 'short, wide': [-7.8, 0.55], 'short, at the body': [-8, 0], 'bouncer': [-9.6, 0.02],
 };
 const FLICKS = { 'push up': 90, 'down': -90, 'right': 0, 'down-right': -45, 'up-right': 45, 'left': 180, 'down-left': 225, 'up-left': 135 };
 const mid = (a) => (a.length ? a.sort((x, y) => x - y)[a.length >> 1] : NaN);

@@ -8,7 +8,8 @@
 //   PITCH=green CLOUD=1 node test/sim.js test   a kind of pitch from js/conditions.js, under cloud
 //   BALLS=8000 node test/sim.js test swing   a bigger sample
 //   LEFT=1 node test/sim.js test     a left-hander
-//   node test/sim.js test swing      one level and one intent (swing|loft|block|ramp)
+//   node test/sim.js test swing      one level and one intent (swing|loft|block|glance)
+//   LEGS=1 node test/sim.js test glance   only glancing what is on the legs
 const load = (f) => require('../js/' + f);
 ['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'conditions'].forEach(load);
 const CK = globalThis.CK;
@@ -77,13 +78,13 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
     else if (px < -0.08) ang = 215;
     else ang = 90 + 20 * rnd.gauss();
     if (intent === 'loft') ang = 80;
-    if (intent === 'ramp') ang = -90 + 10 * rnd.gauss();
+    if (intent === 'glance' && !(process.env.LEGS && px > 0)) ang = -100 + 10 * rnd.gauss();
     ang *= CK.DEG;
   }
   // Practised players come through on a straight line. A newcomer waits with the
   // mouse where they expect the ball, then flicks, half the time with a backlift.
   // Straight drives start at the ball: from well below it they would go in the air.
-  const drive = intent === 'swing' && Math.sin(ang) > 0.5;
+  const drive = (intent === 'swing' || intent === 'glance') && Math.sin(ang) > 0.5;
   const lifts = rnd() < 0.5 ? (drive ? 0.15 : 0.35) : 0;
   const pos = (t) => {
     let d = CK.clamp((t - tt) * spd, drive ? -0.15 : -0.8, 0.8);

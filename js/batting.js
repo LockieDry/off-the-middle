@@ -4,7 +4,7 @@
 //
 //   where the bat is        -> middle, edge or miss
 //   how fast it is moving   -> power (a still bat is a defensive block)
-//   which way it is moving  -> off side / leg side; straight down is a ramp
+//   which way it is moving  -> off side / leg side; down is a glance to fine leg
 //   did it come from below  -> in the air (you got under it), otherwise along the ground
 //   when it gets there      -> early drags it to leg and up, late slices it to off
 //
@@ -60,7 +60,7 @@
   const TOE = 0.17; // sweet spot to toe
   const SHOULDER = 0.4; // sweet spot to where the blade ends
   const HANDS = 0.56; // sweet spot to the hands
-  const TURN = 0.05; // s to see whether a bat coming down is a ramp or a backswing
+  const TURN = 0.05; // s to see whether a bat coming down is a glance or a backswing
   const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge
 
   class Bat {
@@ -95,7 +95,7 @@
       this.ready = 0;
       this.follow = null;
       this.aim = { x: 0.1, y: 0.45, ttc: null };
-      this.stroke = { cross: 0, leg: 0.5, low: 0, loft: 0, commit: 0, yaw: 0, lean: 0, lift: 0, past: 0, ramp: 0 };
+      this.stroke = { cross: 0, leg: 0.5, low: 0, loft: 0, commit: 0, yaw: 0, lean: 0, lift: 0, past: 0, glance: 0 };
     }
 
     // Watch a delivery from the hand, so the bat comes down to the height the ball
@@ -186,9 +186,17 @@
       return smooth(0.2, 0.42, this.y - this.low);
     }
 
-    // Is the bat being pulled straight down, to open under the ball?
+    // Is the bat being pulled down, to turn the ball round the corner?
     get dropping() {
-      return this.energy > 2 && this.dirY < -0.5 && Math.abs(this.dirX) < 0.6 * -this.dirY;
+      return this.energy > 2 && this.dirY < -0.5 && this.dirX < 0.6 * -this.dirY && this.dirX > 1.1 * this.dirY;
+    }
+
+    // How much of a leg glance it is, 0 to 1: the bat coming down, or down and to leg, at a
+    // ball on the stumps or the legs. Wide of off stump there is nothing to glance.
+    glancing(dx, dy, x) {
+      const g = Math.hypot(dx, dy);
+      if (g < 0.05) return 0;
+      return smooth(0.42, 0.68, -dy / g) * (1 - smooth(0.25, 0.55, dx / g)) * (1 - smooth(0.24, 0.44, x - this.side));
     }
 
     // Work out which stroke is being played and how far through it the bat is.
@@ -206,15 +214,15 @@
       // height go cross-bat: cut to off, pull to leg, sweep if it is low.
       const hz = lerp(0.12, Math.abs(this.dirX), commit);
       const sweep = 0.35 * smooth(0.9, 0.98, -this.dirX) * commit * smooth(0, 0.5, this.foot);
-      to('cross', smooth(0.55, 0.9, a.y + sweep + (hz - 0.5) * (hz > 0.5 ? 0.7 : 2.2)) * (1 - s.ramp), 0.026);
+      to('cross', smooth(0.55, 0.9, a.y + sweep + (hz - 0.5) * (hz > 0.5 ? 0.7 : 2.2)) * (1 - s.glance * smooth(1.35, 1.05, a.y)), 0.026);
       if (commit > 0.2) to('leg', smooth(0.2, -0.2, this.dirX), 0.026);
-      // Late and straight down: the ramp. Earlier than that it is a backswing.
-      to('ramp', this.dropping && a.ttc !== null && a.ttc < 0.12 && this.high - this.y > 0.06 ? 1 : 0, 0.03);
+      // Late and down: the glance. Earlier than that it is a backswing.
+      to('glance', this.dropping && a.ttc !== null && a.ttc < 0.12 && this.high - this.y > 0.06 ? this.glancing(this.dirX, this.dirY, a.x) : 0, 0.03);
       to('low', smooth(0.62, 0.42, a.y), 0.05);
       to('commit', commit, 0.018);
       to('loft', commit * Math.max(0, this.dirY) * this.under, 0.026);
       const reachX = this.x - this.bodyX - 0.36;
-      to('yaw', lerp(clamp(reachX * 0.45, -0.35, 0.35), 57 * DEG * this.dirX, commit), 0.03);
+      to('yaw', lerp(lerp(clamp(reachX * 0.45, -0.35, 0.35), 57 * DEG * this.dirX, commit), -68 * DEG, s.glance), 0.03);
       to('lean', clamp((this.x - this.bodyX - 0.38) * 0.6, -0.3, 0.55), 0.022);
 
       // How far back the bat is. Lifting the mouse is the backlift; swinging
@@ -235,7 +243,7 @@
       to('past', commit * smooth(0, 0.45, -gap) * (1 - early), 0.03);
 
       // 0 = blade hanging straight down, 90 degrees = level, pointing to off.
-      this.theta = lerp(s.lean, 84 * DEG, s.cross) * (1 - s.ramp);
+      this.theta = lerp(s.lean, 84 * DEG, s.cross);
 
       // Swung and missed: the bat carries on through.
       if (this.done && !this.follow && commit > 0.6 && gap < 0.04) this.carryThrough([this.x, this.y, this.planeZ]);
@@ -253,7 +261,7 @@
         W: pose.W,
         H: V.mad(S, pose.L, -HANDS),
         stroke: { ...s },
-        ramp: s.ramp > 0.5,
+        glance: s.glance > 0.5 && s.cross < 0.5,
         // A firm push is checked at shoulder height; a full swing goes over the shoulder.
         end: lerp(0.42, 1, smooth(3.2, 7.2, this.energy)),
         T: lerp(0.5, 0.4, smooth(3, 8, this.energy)),
@@ -355,7 +363,7 @@
         b.dirX = this.dirX;
         b.dirY = this.dirY;
         b.energy = Math.max(b.energy, this.energy);
-        b.stroke = { ...this.stroke, ramp: 0, loft: 0 };
+        b.stroke = { ...this.stroke, glance: 0, loft: 0 };
         if (t - b.turned < Math.max(TURN, L.hold)) return null;
       } else if (this.dropping) {
         b.down = true;
@@ -363,19 +371,19 @@
         b.dirX = this.dirX;
         b.dirY = this.dirY;
       } else if (b.down && this.vy > 0.8) {
-        // It came back up: that was the backswing of a drive, not a ramp.
+        // It came back up: that was the backswing of a drive, not a glance.
         b.down = false;
         b.turned = t;
         b.under = smooth(0.2, 0.42, b.ballY - this.low);
         return null;
       }
-      // Still going down after a moment, it is a ramp. If it has stopped, wait a
+      // Still going down after a moment, it is a glance. If it has stopped, wait a
       // little longer to see whether it turns.
       if (b.down && held < (this.vy < -1 ? TURN : 0.085)) return null;
       const spent = b.energy > 1.6 && this.energy < 0.97 * b.energy;
       if (held < L.hold && !(spent && held > 0.008)) return null;
       this.done = true;
-      b.ramp = !!b.down && b.drop > 0.14;
+      b.glance = b.turned ? 0 : this.glancing(b.dirX, b.dirY, b.p[0]) * smooth(0.06, 0.14, b.drop);
       return this.contact(b);
     }
 
@@ -388,8 +396,8 @@
       const gx = c.dirX;
       const gy = c.dirY;
 
-      const ramp = !!c.ramp;
-      const cross = c.stroke && !ramp ? c.stroke.cross : 0;
+      const glance = (c.glance || 0) * smooth(0.3, 0.7, commit);
+      const cross = c.stroke ? c.stroke.cross * (1 - glance) : 0;
 
       // Face of the bat: yaw towards off (+) or leg (-), and loft.
       const reachX = c.x - this.bodyX - 0.36;
@@ -404,9 +412,9 @@
       loft -= commit * 12 * DEG * c.tau;
       const face = [Math.sin(yaw) * Math.cos(loft), Math.sin(loft), -Math.cos(yaw) * Math.cos(loft)];
 
-      // How cleanly it was struck. A ramp slides under, so its height matters less.
+      // How cleanly it was struck. A glance runs down the ball, so its height matters less.
       const across = c.u / this.hw;
-      const along = Math.exp(-(((ramp ? 0.45 : 1) * c.v / 0.2) ** 2));
+      const along = Math.exp(-((lerp(1, 0.45, glance) * c.v / 0.2) ** 2));
       const middle = clamp(1 - 0.55 * across * across, 0, 1) * (0.35 + 0.65 * along);
 
       // Past the face the contact normal rolls round the edge.
@@ -427,25 +435,40 @@
       const grip = lerp(0.6, 0.93, clamp(roll / (Math.PI / 2), 0, 1)) * (glove ? 0.45 : 1);
       const out = V.mad(V.mul(tang, grip), n, eA * vn + (1 + eA) * push);
       if (roll > 25 * DEG || glove) out[1] += (rnd() - 0.27) * 5;
-      if (ramp) {
-        // The open face lifts the ball on over the keeper, mostly on its own pace.
-        // Pull down and across to go finer or squarer. Off centre, it balloons.
-        const behind = (180 - 50 * clamp(gx, -0.6, 0.6) - 16 * across) * DEG;
-        const up = (36 - 10 * Math.min(c.tau, 0.2) + 24 * (1 - middle)) * DEG;
-        const pace = (0.62 * V.len(c.vel) + 0.45 * batSpeed) * (0.25 + 0.75 * middle);
-        out[0] = Math.sin(behind) * Math.cos(up) * pace;
+      // Off the legs it is safe. Turning a straighter one round the corner risks the ball
+      // catching the outside of the closing blade: a leading edge, looping up on the off side.
+      const straight = smooth(-0.06, 0.2, c.p[0] - this.side);
+      const leading = glance > 0.5 && !glove && across > 0.95 - 0.4 * straight && across < 1.25;
+      if (leading) {
+        const a = (12 + 75 * (across - 0.55) + 12 * (rnd() - 0.5)) * DEG;
+        const up = (20 + 25 * rnd()) * DEG;
+        const pace = 0.3 * V.len(c.vel) + 0.3 * batSpeed;
+        out[0] = Math.sin(a) * Math.cos(up) * pace;
         out[1] = Math.sin(up) * pace;
-        out[2] = -Math.cos(behind) * Math.cos(up) * pace;
+        out[2] = -Math.cos(a) * Math.cos(up) * pace;
+      } else if (glance > 0 && !glove && Math.abs(across) < 0.95) {
+        // The face is turned and the ball runs off it round the corner, mostly on its own
+        // pace. Straight down goes finest, down and across squarer. Inside half finer.
+        const a0 = Math.atan2(out[0], -out[2]) / DEG;
+        // It has to go in front of the stumps, so from outside leg stump it can go finest.
+        const clear = 180 - Math.atan2(Math.max(0, c.p[0] + 0.34), P.STUMPS_Z - c.p[2]) / DEG;
+        const a = lerp(Math.min(a0, 20), -clamp(160 + (g > 0.05 ? 42 * clamp(gx / g, -1, 0.3) : 0) - 14 * across, 105, Math.min(174, clear)), glance) * DEG;
+        // Kept down, unless it is up by the ribs or comes off the wrong part of the bat.
+        const up = lerp(Math.asin(clamp(out[1] / V.len(out), -1, 1)), (-9 + 9 * smooth(0.8, 1.4, c.p[1]) + 60 * (1 - middle) ** 1.5) * DEG, glance);
+        const pace = lerp(V.len(out), (0.5 * V.len(c.vel) + 0.46 * batSpeed) * (0.45 + 0.55 * middle), glance);
+        out[0] = Math.sin(a) * Math.cos(up) * pace;
+        out[1] = Math.sin(up) * pace;
+        out[2] = -Math.cos(a) * Math.cos(up) * pace;
       }
 
       const ax = Math.abs(across);
-      const kind = glove ? 'glove' : ax > 1.02 ? 'edge' : ax > 0.72 ? 'thick' : middle > 0.72 ? 'middle' : 'ok';
+      const kind = glove ? 'glove' : ax > 1.02 && !leading ? 'edge' : ax > 0.72 || leading ? 'thick' : middle > 0.72 ? 'middle' : 'ok';
       // A block is held; anything with bat speed follows through.
       this.energy = Math.max(this.energy, c.energy);
       if (commit > 0.35) this.carryThrough([c.x, c.y, c.z]);
 
       return {
-        ...c, ramp, face, kind, middle, across, commit, batSpeed, out,
+        ...c, glance, leading, face, kind, middle, across, commit, batSpeed, out,
         speed: V.len(out),
         edgeSide: sgn,
         p: c.p.slice(),

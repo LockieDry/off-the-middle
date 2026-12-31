@@ -13,6 +13,7 @@
 
   const RUN = 6.2; // m/s, moving to the ball
   const SLOW = 5.2; // in the backyard
+  const STUMBLE = 2.2; // m/s, a bowler in his follow-through
   const APART = 14; // metres between any two men in the outfield
   const STRAIGHT = 1.8; // how much wider mid-off and mid-on stand there
 
@@ -146,6 +147,11 @@
     return `Field change: ${fresh.length > 2 ? 'several men move' : fresh.join(' and ')}`;
   };
 
+  // How far a man can get in `go` seconds. The bowler is still following through, so for
+  // the best part of a second he only covers a couple of metres either side of a firm
+  // push. A block comes back slowly enough for him to get down to it.
+  const covers = (m, go, run, path) => (m.bowler ? lerp(run, STUMBLE, smooth(11, 15, path.pts[0].s)) * Math.min(go, 0.7) + Math.max(0, go - 0.7) * run : go * run);
+
   // The best place for this man to catch it: where he has the most time to get set,
   // at a comfortable height if he can choose. `chance` is how likely he is to hold it.
   function catchFor(m, path, level, run) {
@@ -157,7 +163,7 @@
       const d = Math.hypot(s.p[0] - m.x, s.p[2] - m.z);
       const go = Math.max(0, s.t - m.react);
       const reach = (m.keeper ? 1.45 : 1.15) * clamp(s.t / 0.32, 0.25, 1);
-      if (d > go * run + reach) continue;
+      if (d > covers(m, go, run, path) + reach) continue;
       const spare = go - Math.max(0, d - 0.8) / run;
       const score = Math.min(spare, 0.4) - 0.12 * Math.abs(s.p[1] - 1.2);
       if (!best || score > best.score) best = { man: m, t: s.t, p: s.p, air: true, speed: s.s, d, spare, score };
@@ -187,7 +193,7 @@
         const d = Math.hypot(s.p[0] - m.x, s.p[2] - m.z);
         const go = Math.max(0, s.t - m.react);
         const reach = (m.keeper ? 1.45 : 1.15) * clamp(s.t / 0.32, 0.25, 1);
-        if (d > go * run + reach) continue;
+        if (d > covers(m, go, run, path) + reach) continue;
         if (CK.boundaryFrac(s.p[0], s.p[2]) > 0.99) continue;
         pick = { man: m, t: s.t, p: s.p, air: !s.bounced, speed: s.s, strain: clamp(d / (go * run + reach), 0, 1), d };
         break;
