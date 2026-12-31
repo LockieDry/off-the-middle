@@ -1094,6 +1094,7 @@
       this.bat.rnd = this.rnd;
       this.traces = [];
       this.shots = []; // what the captain has seen
+      this.over = []; // and in this over, until he moves someone
       this.plan = CK.newPlan();
       this.book = []; // what the bowlers have seen
       this.field = null;
@@ -1217,6 +1218,18 @@
     // The captain has a think between overs.
     think() {
       this.plan = CK.captain(this.plan, this.shots, this.level);
+      this.over = [];
+    }
+
+    // Once an over, he can move a man without waiting for the end of it.
+    react() {
+      const plan = this.over && CK.midOver(this.plan, this.over, this.level);
+      if (!plan) return;
+      const was = this.plan;
+      this.plan = plan;
+      this.setField(this.spread);
+      if (this.news) this.over = null;
+      else this.plan = was; // they are all where he wants them
     }
 
     setField(spread) {
@@ -1732,6 +1745,7 @@
       this.shots.push(h
         ? { a: (Math.atan2(h.out[0], -h.out[2]) * 180) / Math.PI, runs, out: how === 'c', soft: h.commit < 0.35 }
         : { a: 0, runs: 0, soft: true });
+      if (this.over) this.over.push(this.shots[this.shots.length - 1]);
       if (this.shots.length > 60) this.shots.shift();
       const edge = !!h && /edge|glove/.test(h.kind);
       this.book.push({ kind: this.ball.kind, spin: !!this.bowler.spin, threat: CK.threat({ out: how && how !== 'run out', edge, beaten: !h && this.swung(), runs }) });
@@ -1970,6 +1984,7 @@
               this.pending = null;
               if (p) p();
               if (this.phase === 'summary') return;
+              this.react();
               this.nextBall();
               this.refresh();
               this.snap = true;

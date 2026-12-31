@@ -99,6 +99,29 @@
     return { spots, close };
   };
 
+  // During an over he only reacts to being hurt: `over` is what you have done in it so far.
+  // Two scoring shots to the same part of the ground, four or more between them, and a man
+  // goes there. Returns the new plan, or null to leave things be. Asked until he moves one.
+  CK.midOver = function (plan, over, level) {
+    const s = over[over.length - 1];
+    if (level.gentle || !s || !s.runs || s.soft || s.out) return null;
+    const near = over.filter((q) => q.runs && !q.soft && !q.out && turn(q.a, s.a) < 25);
+    if (near.length < 2 || near.reduce((t, q) => t + q.runs, 0) < 4) return null;
+    const a = s.a + near.reduce((t, q) => t + (((q.a - s.a + 540) % 360) - 180), 0) / near.length;
+    const deep = near.some((q) => q.runs >= 4);
+    const spots = plan.spots.map((q) => ({ ...q }));
+    const old = spots.find((q) => turn(q.a, a) < 35);
+    if (old) {
+      // Someone is already there on purpose: he only drops back.
+      if (old.deep || !deep) return null;
+      old.deep = true;
+    } else {
+      if (spots.length >= 3) return null;
+      spots.push({ a: ((a + 540) % 360) - 180, heat: near.length * 2, deep });
+    }
+    return { ...plan, spots };
+  };
+
   // Send the nearest man to each spot the captain wants covered.
   function applyPlan(men, plan, bowler, level) {
     const moved = new Set();
