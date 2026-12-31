@@ -13,10 +13,11 @@ const G = {
   'all round the ground': (r) => [[0, 35, 98, -62, -100, 150][Math.floor(r() * 6)] + 10 * r.gauss(), 2, 29],
   'blocks': (r) => [40 * r.gauss(), -10, 5],
 };
+const deep = (m) => CK.boundaryFrac(m.x, m.z) > 0.7;
 const check = (field, bowler, level) => {
   if (field.men.length !== CK.setField(bowler, level, false).men.length || field.men.some((m) => !Number.isFinite(m.x + m.z))) throw new Error('bad field');
   const out = field.men.filter((m) => Math.hypot(m.x, m.z) > 20 && !m.keeper);
-  if (out.some((m, i) => out.some((q, j) => j > i && Math.hypot(m.x - q.x, m.z - q.z) < 12))) throw new Error(`two men in one place: ${JSON.stringify(out)}`);
+  if (out.some((m, i) => out.some((q, j) => j > i && Math.hypot(m.x - q.x, m.z - q.z) < (deep(m) && deep(q) ? 27.9 : 17.9)))) throw new Error(`two men in one place: ${JSON.stringify(out)}`);
   if (field.men.filter((m) => m.x < 0 && m.z > 1.5 && !m.keeper).length > 2 && CK.setField(bowler, level, false).men.filter((m) => m.x < 0 && m.z > 1.5 && !m.keeper).length <= 2) throw new Error('too many behind square');
 };
 for (const lv of process.argv[2] ? [process.argv[2]] : ['backyard', 'club', 'test']) {
