@@ -9,6 +9,7 @@
 //   BALLS=8000 node test/sim.js test swing   a bigger sample
 //   LEFT=1 node test/sim.js test     a left-hander
 //   node test/sim.js test swing      one level and one intent (swing|loft|block|glance)
+//   CAPTAIN=1 node test/sim.js test loft   with a captain who moves the field
 //   LEGS=1 node test/sim.js test glance   only glancing what is on the legs
 const load = (f) => require('../js/' + f);
 ['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'conditions'].forEach(load);
@@ -37,6 +38,7 @@ if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
 
 // 2. A player: reads the ball with some error, then swings a straight-line flick
 // through where they think it will be, at the time they think it will arrive.
+let plan = CK.newPlan(), shots = [];
 function playBall(level, bowler, skill, rnd, intent, book, count) {
   // What the ball would have done on a good pitch, which is all anyone can read in advance.
   const real = CK.offPitch;
@@ -49,7 +51,7 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
   CK.offPitch = real;
-  const field = CK.setField(bowler, level, false);
+  const field = CK.setField(bowler, level, false, process.env.CAPTAIN ? plan : undefined);
   const ideal = CK.idealFoot(ball.lenZ);
   bat.footTarget = skill.feet ? ideal : 0;
   bat.idealFoot = ideal;
@@ -150,6 +152,13 @@ if (levels.length) for (const intent of intents) {
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
         const o = playBall(CK.aged(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], old), bowlers[i % 5], skills[sk], rnd, intent, book, count);
+        if (process.env.CAPTAIN) {
+          // The captain moves men about between overs, starting afresh every 20.
+          const h = o.hit;
+          shots.push(h ? { a: Math.atan2(h.out[0], -h.out[2]) / CK.DEG, runs: o.runs, out: o.r === 'caught', soft: h.commit < 0.35 } : { a: 0, runs: 0, soft: true });
+          if (i % 120 === 119) (shots = []), (plan = CK.newPlan());
+          else if (i % 6 === 5) plan = CK.captain(plan, shots, CK.LEVELS[lv]);
+        }
         if (book) book.push({ kind: o.kind, spin: !!CK.BOWLERS[i % 5].spin, threat: CK.threat({ out: /bowled|lbw|caught|playedon/.test(o.r), edge: o.hit && /edge|glove/.test(o.hit.kind), beaten: /missed|pad/.test(o.r), runs: o.runs }) });
         c[o.r] = (c[o.r] || 0) + 1;
         if (o.r === 'six') carries.push(CK.carry(o.hit.p, o.hit.out));

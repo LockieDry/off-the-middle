@@ -7,6 +7,7 @@ const CK = globalThis.CK;
 const G = {
   'always cuts': (r) => [98 + 9 * r.gauss(), 2, 30],
   'always pulls in the air': (r) => [-62 + 9 * r.gauss(), 20, 31],
+  'sixes over off': (r) => [(r() < 0.5 ? 14 : 45) + 7 * r.gauss(), 33, 37],
   'always glances': (r) => [-160 + 9 * r.gauss(), -4, 24],
   'drives and cuts': (r) => (r() < 0.5 ? [35 + 12 * r.gauss(), 0, 29] : [98 + 9 * r.gauss(), 2, 30]),
   'all round the ground': (r) => [[0, 35, 98, -62, -100, 150][Math.floor(r() * 6)] + 10 * r.gauss(), 2, 29],

@@ -13,6 +13,7 @@
 
   const RUN = 6.2; // m/s, moving to the ball
   const SLOW = 5.2; // in the backyard
+  const NEXT = 26; // degrees between two men the captain has sent somewhere: long-off and deep cover
   const STUMBLE = 2.2; // m/s, a bowler in his follow-through
   const APART = 14; // metres between any two men in the outfield
   const STRAIGHT = 1.8; // how much wider mid-off and mid-on stand there
@@ -53,9 +54,10 @@
 
   // `shots`: oldest first, { a: degrees (0 straight, + off), runs, out, soft }.
   CK.captain = function (plan, shots, level) {
-    const last = shots.slice(-24);
+    const last = shots.slice(-48);
     const n = last.length;
-    const w = (i) => Math.pow(0.94, n - 1 - i);
+    // Fours and sixes are remembered longest, whoever was bowling.
+    const w = (i) => Math.pow(last[i].runs >= 4 ? 0.975 : 0.94, n - 1 - i);
     const heat = (a) => last.reduce((t, s, i) => t + w(i) * (s.out ? -5 : s.runs) * Math.exp(-((turn(a, s.a) / 16) ** 2)), 0);
     const spots = plan.spots.map((s) => ({ ...s, heat: heat(s.a) })).filter((s) => s.heat > 1.5);
     let hot = null;
@@ -65,7 +67,7 @@
       const h = heat(s.a);
       // Leave it alone if the men there are already coping.
       const each = near.reduce((t, q) => t + q.runs, 0) / near.length;
-      if (near.filter((q) => q.runs).length < 2 || each < 1.1 || h < 5 || spots.some((q) => turn(q.a, s.a) < 35)) continue;
+      if (near.filter((q) => q.runs).length < 2 || each < 1.1 || h < 5 || spots.some((q) => turn(q.a, s.a) < NEXT)) continue;
       if (!hot || h > hot.heat) hot = { a: s.a, heat: h };
     }
     if (hot) {
@@ -79,7 +81,7 @@
     for (const s of spots) {
       let t = 0, off = 0, far = 0, all = 0;
       last.forEach((q, i) => {
-        if (q.soft || turn(q.a, s.a) > 28) return;
+        if (q.soft || turn(q.a, s.a) > 28 || spots.some((p) => p !== s && turn(q.a, p.a) < turn(q.a, s.a))) return;
         all += w(i);
         far += q.runs >= 4 ? w(i) : 0;
         const k = w(i) * q.runs;
@@ -92,7 +94,7 @@
       if (all) s.deep = far / all > (s.deep ? 0.12 : 0.28);
     }
     // Two that have drifted together only need one man.
-    for (let i = spots.length - 1; i > 0; i--) if (spots.slice(0, i).some((q) => turn(q.a, spots[i].a) < 25)) spots.splice(i, 1);
+    for (let i = spots.length - 1; i > 0; i--) if (spots.slice(0, i).some((q) => turn(q.a, spots[i].a) < 20)) spots.splice(i, 1);
     const dozen = shots.slice(-12);
     const runs = dozen.reduce((t, s) => t + s.runs, 0);
     const close = !level.gentle && dozen.length >= 10 && (plan.close ? runs < 9 : runs <= 4 && dozen.filter((s) => s.soft).length >= 6);
@@ -110,7 +112,7 @@
     const a = s.a + near.reduce((t, q) => t + (((q.a - s.a + 540) % 360) - 180), 0) / near.length;
     const deep = near.some((q) => q.runs >= 4);
     const spots = plan.spots.map((q) => ({ ...q }));
-    const old = spots.find((q) => turn(q.a, a) < 35);
+    const old = spots.find((q) => turn(q.a, a) < NEXT);
     if (old) {
       // Someone is already there on purpose: he only drops back.
       if (old.deep || !deep) return null;
