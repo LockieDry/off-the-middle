@@ -83,12 +83,11 @@ hand and the share sheet). `privacy.html` and `support.html` are the pages the A
 asks for. Two things must never change once it's out: the bundle identifier, and the
 address in `ios/App/GameFiles.swift`, which saved careers belong to.
 
-Links to a league open the app at the invitation: `stickywicket://join?league=CODE` does
-already. Still to do once Apple has given the app its numbers: put its App Store number in
-`store` in `js/app.js`, which shows "Get the iPhone app" to people invited on an iPhone; and
-for the ordinary web link to open the app by itself, add the Associated Domains capability
-and an `apple-app-site-association` file at `lockiedry.github.io/.well-known/`, which needs a
-repository called `lockiedry.github.io`.
+Links to a league open the app at the invitation if it's installed. What allows that is the
+Associated Domains entitlement, and a file listing the app in the `lockiedry.github.io`
+repository. `stickywicket://join?league=CODE` does the same, for browsers inside other apps.
+Still to do once the app is out: put its App Store number in `store` in `js/app.js`, which
+shows "Get the iPhone app" to people invited on an iPhone.
 
 The App Store doesn't pass a link on to an app it has just installed. So "Get the iPhone app"
 copies the invitation, and the first time the app opens it offers to paste it
