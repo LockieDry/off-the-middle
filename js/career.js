@@ -232,6 +232,7 @@
 
   C.ball = function (m, runs, how, four, six, metres) {
     m.work = CK.TestMatch.toil(CK.TestMatch.work(m), runs);
+    m.seen = CK.TestMatch.seen(m) + 1;
     m.balls++;
     m.runs += runs;
     m.fours += four ? 1 : 0;

@@ -33,14 +33,20 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 #eye[hidden] { display: none; }
 #eye div { flex: 1; min-width: 44px; height: 6px; border-radius: 3px; background: #0a1711; overflow: hidden; }
 #eye i { display: block; height: 100%; border-radius: 3px; background: var(--willow); transition: width .4s; }
-#eye.set i { background: #7fc3a0; }
-#eye.tired i { background: #d8493c; }
+#eye.set #eyeBar { background: #7fc3a0; }
+#eye.spent #energyBar { background: #d8493c; }
+#eye [hidden] { display: none; }
+#eye.tired #eyeSays { order: -1; }
+#eye #energySays { order: 1; }
+#eye #energy { order: 2; }
 #lines { margin-top: 6px; }
 .line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--dim); }
 .line b { font-weight: 400; font-variant-numeric: tabular-nums; }
 .line.on { color: var(--cream); }
 #over { display: flex; gap: 5px; margin-top: 7px; min-height: 22px; }
 #over:empty { display: none; }
+/* In a match its place is kept between overs, so the board doesn't jump. */
+#eye:not([hidden]) ~ #over:empty { display: flex; }
 #over i { font-style: normal; font-size: 14px; width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 50%; background: var(--board-2); }
 #over i.f { background: var(--willow); color: var(--board); }
 #over i.w { background: var(--red); }
@@ -392,7 +398,7 @@ body.lost { background: var(--board); }
   .touch #map, .touch #card { transition: opacity .18s; }
   .touch.busy #hud #card, .touch.busy #call { opacity: 0; }
   .touch.incoming #map { opacity: .4; }
-  .touch #hud #score { left: calc(14px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); padding: 5px 8px 6px; min-width: 0; }
+  .touch #hud #score { left: calc(14px + env(safe-area-inset-left)); top: calc(8px + env(safe-area-inset-top)); padding: 5px 8px 6px; min-width: 206px; }
   .touch #tiles { gap: 14px; }
   .touch .tile { flex: none; display: flex; flex-direction: column; text-align: left; }
   .touch .tile b { background: none; padding: 0; font-size: 26px; line-height: 1.05; }
@@ -401,7 +407,7 @@ body.lost { background: var(--board); }
   .touch #lines { margin-top: 3px; }
   .touch #eye { margin-top: 3px; font-size: 12px; }
   .touch .line:not(.on) { display: none; }
-  .touch #over { margin-top: 4px; min-height: 0; gap: 4px; }
+  .touch #over { margin-top: 4px; min-height: 19px; gap: 4px; }
   .touch #over i { width: 19px; height: 19px; line-height: 19px; font-size: 12px; }
   .touch #pauseBtn { right: calc(14px + env(safe-area-inset-right)); top: calc(8px + env(safe-area-inset-top)); }
   .touch #hud #map { padding: 5px; top: calc(60px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); }

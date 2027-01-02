@@ -117,7 +117,7 @@
     // How well you're seeing it. In the nets you've had plenty of throwdowns.
     get seeing() {
       const m = this.inCareer && this.match;
-      return m ? CK.seeing(this.level, m.balls, CK.TestMatch.work(m)) : { eye: 1, tired: 0, loose: 0 };
+      return m ? CK.seeing(this.level, CK.TestMatch.seen(m), CK.TestMatch.work(m)) : { eye: 1, tired: 0, loose: 0, weary: 0 };
     }
 
     // Stand right- or left-handed, as in your career, in the nets too.
@@ -899,7 +899,7 @@
         el.classList.toggle('on', on);
         el.setAttribute('aria-pressed', on);
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : 'Careers';
+      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : 'Most runs in Tests';
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
@@ -911,14 +911,19 @@
         const rows = all.filter((r) => !this.players.hides(r.name)).slice(0, n);
         note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
         const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
+        // Runs in Tests are what count. Runs at every level go beside them.
+        const count = (k) => k.toLocaleString('en-AU');
+        const tests = (r) => ((r.levels || []).find((l) => l.stage === 3) || { runs: 0 }).runs;
+        const overall = (r) => `${tests(r) ? '' : `${CK.Career.STAGES[r.stage].name}, `}${count(r.runs)} overall`;
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
         list.classList.toggle('slim', !league); // one line each for people you may not know
         list.replaceChildren(...rows.map((r) => {
           const li = document.createElement('li');
           li.classList.toggle('me', !!mineIs(r));
           const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
-            : league ? played(r) : CK.Career.STAGES[r.stage].name;
-          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : plural(r.runs, 'run')], ['off', off]]) {
+            : !career ? (league ? played(r) : CK.Career.STAGES[r.stage].name)
+            : league ? `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${count(r.runs)} overall` : overall(r);
+          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : count(tests(r))], ['off', off]]) {
             const el = document.createElement('span');
             el.className = cls;
             el.textContent = text;
@@ -1324,7 +1329,7 @@
       this.ball.kph = Math.round(this.ball.kph / (this.level.haste || 1));
       this.ball.start = this.gt;
       this.bat.level = CK.uneven(this.level, CK.crumble(this.worn()));
-      this.bat.loose = this.seeing.loose;
+      Object.assign(this.bat, { loose: this.seeing.loose, weary: this.seeing.weary });
       this.bat.done = false;
       this.bat.best = null;
       this.bat.watch(this.ball, this.gt);
@@ -1788,7 +1793,6 @@
       n.sixes += six ? 1 : 0;
       if (six) n.longest = Math.max(n.longest, this.metres);
       n.recent.push(runs);
-      n.over.push(how ? 'W' : runs ? String(runs) : '•');
       m.bowl = this.bowler.name;
       delete m.fate;
       this.remember();
@@ -1797,7 +1801,7 @@
         CK.Career.ball(m, runs, this.howOut(how));
         this.saveCareer();
         this.pending = () => this.endInnings();
-        this.hud.over(n.over);
+        this.hud.over(m.over);
         return;
       }
       CK.Career.ball(m, runs, '', four, six, this.metres);
@@ -1899,7 +1903,7 @@
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
       else if (h && !this.autoFeet && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
       else if (h && h.glance > 0.5 && (h.leading || h.middle < 0.6)) card.tip = h.leading ? 'Glance the ones on your legs' : 'Get right behind the line to glance it';
-      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = h.big > 0.3 && h.middle < 0.9 ? (this.seeing.eye < 1 ? 'Get your eye in before the big shots' : 'Tired: keep it along the ground') : 'You got under it, so it went up';
+      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = h.big > 0.3 && h.middle < 0.9 ? 'Get your eye in before the big shots' : bat.weary > 0.3 ? 'You\'re tired, so it didn\'t carry' : 'You got under it, so it went up';
       this.hud.card(card);
     }
 

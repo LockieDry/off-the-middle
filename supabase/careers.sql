@@ -288,7 +288,8 @@ begin
   return c.stage;
 end $$;
 
--- One row per name: that player's best career. Highest level first, then most runs.
+-- One row per name: that player's best career. Most runs in Tests first. Those yet to make
+-- any come after, highest level first and then most runs. `runs` is at every level.
 -- `levels` is the record at each level played, highest first. With a player and a league
 -- they are in, only the people in that league.
 drop function if exists public.career_board(int);
@@ -298,6 +299,7 @@ language sql stable security definer set search_path = '' as $$
   with t as (
     select c.id, c.name, c.country, c.stage, c.matches, c.created_at,
       sum(e.runs) as runs,
+      coalesce(sum(e.runs) filter (where i.stage = 3), 0) as tests,
       round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,
       max(e.runs) as best,
       count(*) filter (where e.runs between 50 and 99) as fifties,
@@ -307,9 +309,9 @@ language sql stable security definer set search_path = '' as $$
     where e.runs is not null and (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
     group by c.id
   ), one as (
-    select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.stage desc, t.runs desc, t.created_at
+    select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.tests desc, t.stage desc, t.runs desc, t.created_at
   )
-  select row_number() over (order by o.stage desc, o.runs desc, o.created_at), o.name, o.country, o.stage, o.matches, o.runs, o.average, o.best, o.fifties, o.hundreds, (
+  select row_number() over (order by o.tests desc, o.stage desc, o.runs desc, o.created_at), o.name, o.country, o.stage, o.matches, o.runs, o.average, o.best, o.fifties, o.hundreds, (
     select json_agg(l order by l.stage desc) from (
       select i.stage, count(distinct i.match) as matches, sum(e.runs) as runs,
         round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,

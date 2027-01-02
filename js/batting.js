@@ -56,14 +56,15 @@
     reach: l.reach * (1 - 0.6 * w), lag: l.lag * (1 - 0.3 * w), hold: l.hold * (1 - 0.3 * w), power: 1 + (l.power - 1) * (1 - 0.8 * w),
   });
 
-  // How you are seeing it. You get your eye in over about `settle` balls, whatever you do with
-  // them, and tire in a long innings (`work` from CK.TestMatch.toil). `loose` is how much more likely
-  // that makes a big shot to go wrong, and `SHARP` how much harder a real swing is to time:
-  // `fresh` is how much it matters at each level. Blocks and pushes don't change. Check with intent `real` in test/sim.js.
-  CK.seeing = function (l, balls, work) {
-    const eye = clamp(balls / l.settle, 0, 1);
+  // Two things change through an innings. Your eye comes in over about `settle` balls: until
+  // then a real swing is harder to time (`SHARP`) and mistakes cost more. Your energy goes in
+  // a long one (`work`, from CK.TestMatch.toil): then your big shots have less in them
+  // (`TIRED`). `fresh` is how much both matter at each level. Blocks and pushes don't
+  // change. Check with intent `real` in test/sim.js.
+  CK.seeing = function (l, seen, work) {
+    const eye = clamp(seen / l.settle, 0, 1);
     const tired = smooth(90, 330, work);
-    return { eye, tired, loose: Math.max((1 - eye) ** 1.3, 0.7 * tired) * l.fresh };
+    return { eye, tired, loose: (1 - eye) ** 1.3 * l.fresh, weary: tired * l.fresh };
   };
 
   const HALF_W = 0.054;
@@ -72,6 +73,7 @@
   const HANDS = 0.56; // sweet spot to the hands
   const TURN = 0.05; // s to see whether a bat coming down is a glance or a backswing
   const HANG = 4; // how much more distance a mistimed one loses then
+  const TIRED = 0.14; // how much pace off the bat goes when you're worn out
   const SHARP = 0.55; // how much of the time to hit it goes, first ball
   const FLAT_OUT = 38.5; // m/s off the bat, for a ball in the air
   const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge
@@ -87,7 +89,7 @@
       this.foot = 0; // -1 back foot .. +1 front foot
       this.footTarget = 0;
       this.side = 0; // shuffle across the crease, metres
-      this.loose = 0; // from CK.seeing
+      this.loose = this.weary = 0; // from CK.seeing
       this.eye = [0.25, 1.78, 3.5]; // where the player is looking from
       this.reset();
     }
@@ -305,7 +307,7 @@
       return !this.done && this.best && this.best.hit ? this.best : null;
     }
 
-    // Before your eye is in, or when you're tired, there is less time to meet the ball with a
+    // Before your eye is in there is less time to meet the ball with a
     // real swing and near misses miss. Blocks and pushes have all the time they ever had.
     get window() {
       const L = this.level;
@@ -409,7 +411,7 @@
       return this.contact(b);
     }
 
-    // A big shot before your eye is in, or when you're tired, isn't where you meant it. Going
+    // A big shot before your eye is in isn't where you meant it. Going
     // over the top is worst.
     wild(c) {
       const big = smooth(3.2, 6, c.energy) * (0.05 + 0.95 * Math.max(0, c.dirY) * (c.under ?? 1)) * this.loose;
@@ -501,6 +503,8 @@
         const k = lerp(1, (most / v) * (1 - this.level.sky * (1 + HANG * (c.big || 0)) * off) * (1 - 0.12 * (c.big || 0)), high);
         for (const i of [0, 1, 2]) out[i] *= k;
       }
+      const spent = 1 - TIRED * this.weary * commit;
+      if (spent < 1) for (const i of [0, 1, 2]) out[i] *= spent;
 
       const ax = Math.abs(across);
       const kind = glove ? 'glove' : ax > 1.02 && !leading ? 'edge' : ax > 0.72 || leading ? 'thick' : middle > 0.72 ? 'middle' : 'ok';

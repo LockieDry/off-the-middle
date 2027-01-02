@@ -260,3 +260,25 @@ begin
   alter table public.tons_away rename to tons;
   assert (select matches from public.careers where id = c) = 5;
 end $$;
+
+-- The board: runs in Tests come first, wherever you are now and whatever you made elsewhere.
+do $$
+declare
+  n text; k int;
+  lot text[] := array['Fallen', 'Newcap', 'Clubber', 'Stater'];
+  now_at int[] := array[1, 3, 0, 2];
+  tests int[] := array[500, 40, 0, 0];
+  other int[] := array[100, 900, 5000, 300];
+  c uuid;
+begin
+  delete from public.career_innings; delete from public.careers;
+  for k in 1..4 loop
+    insert into public.careers (name, country, stage) values (lot[k], 'India', now_at[k]) returning id into c;
+    insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won) values (c, 1, 1, other[k], 9000, true, 0, 0, true);
+    if tests[k] > 0 then
+      insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won) values (c, 2, 3, tests[k], 9000, true, 0, 0, true);
+    end if;
+  end loop;
+  select string_agg(b.name || ' ' || b.runs, ', ' order by b.place) into n from public.career_board() b;
+  assert n = 'Fallen 600, Newcap 940, Stater 300, Clubber 5000', n;
+end $$;

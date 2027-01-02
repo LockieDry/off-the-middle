@@ -33,14 +33,18 @@
       $('lines').innerHTML = lines.map(([a, b, on]) => `<div class="line${on ? ' on' : ''}"><span>${a}</span><b>${b}</b></div>`).join('');
     }
 
-    // Whether you have your eye in, from CK.seeing. Fills as you get it, drops as you tire.
+    // Your eye, from CK.seeing. Once you start to tire, your energy goes beside it, on the
+    // same line so that the board stays the same size.
     eye(s) {
       $('eye').hidden = !s;
       if (!s) return;
-      const tired = s.tired > 0.2;
-      $('eye').className = s.eye < 1 ? 'new' : tired ? 'tired' : 'set';
-      $('eyeSays').textContent = s.eye < 1 ? 'Getting your eye in' : tired ? 'Tiring' : 'Set';
-      $('eyeBar').style.width = `${Math.round(100 * (s.eye < 1 ? 0.06 + 0.94 * s.eye : 1 - 0.75 * s.tired))}%`;
+      const tired = s.tired > 0.1;
+      const wide = (el, k) => (el.style.width = `${Math.round(100 * k)}%`);
+      $('eye').className = `${s.eye < 1 ? 'new' : 'set'}${tired ? ' tired' : ''}${s.tired > 0.6 ? ' spent' : ''}`;
+      $('eyeSays').textContent = tired ? 'Eye' : s.eye < 1 ? 'Getting your eye in' : 'Set';
+      $('energy').hidden = $('energySays').hidden = !tired;
+      wide($('eyeBar'), 0.06 + 0.94 * s.eye);
+      wide($('energyBar'), 1 - 0.85 * s.tired);
     }
 
     over(balls) {

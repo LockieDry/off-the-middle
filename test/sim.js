@@ -43,7 +43,7 @@ if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
 // 2. A player: reads the ball with some error, then swings a straight-line flick
 // through where they think it will be, at the time they think it will arrive.
 let plan = CK.newPlan(), shots = [];
-function playBall(level, bowler, skill, rnd, intent, book, count, loose = 0, wait = false) {
+function playBall(level, bowler, skill, rnd, intent, book, count, { loose, weary } = { loose: 0, weary: 0 }, wait = false) {
   if (intent === 'real') { const k = rnd() * (wait ? 1.9 : 1); intent = k < (wait ? 0.06 : 0.42) ? 'gap' : k < 0.8 ? 'swing' : 'block'; }
   // What the ball would have done on a good pitch, which is all anyone can read in advance.
   const real = CK.offPitch;
@@ -55,7 +55,7 @@ function playBall(level, bowler, skill, rnd, intent, book, count, loose = 0, wai
   const bat = new CK.Bat(CK.uneven(level, CK.crumble(WEAR)));
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
-  bat.loose = loose;
+  Object.assign(bat, { loose, weary });
   CK.offPitch = real;
   const field = CK.setField(bowler, level, false, process.env.CAPTAIN ? plan : undefined);
   const ideal = CK.idealFoot(ball.lenZ);
@@ -166,7 +166,7 @@ if (levels.length) for (const intent of intents) {
       let runs = 0, faced = 0, work = 0, most = 0, mine = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
-        const o = playBall(CK.aged(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], old), bowlers[i % 5], skills[sk], rnd, intent, book, count, process.env.FRESH ? 0 : CK.seeing(CK.LEVELS[lv], faced, work).loose, !!process.env.WAIT && faced < CK.LEVELS[lv].settle);
+        const o = playBall(CK.aged(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], old), bowlers[i % 5], skills[sk], rnd, intent, book, count, process.env.FRESH ? undefined : CK.seeing(CK.LEVELS[lv], faced, work), !!process.env.WAIT && faced < CK.LEVELS[lv].settle);
         faced++;
         work = CK.TestMatch.toil(work, o.runs || 0);
         mine += o.runs || 0;
