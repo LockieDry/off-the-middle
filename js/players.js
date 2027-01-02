@@ -389,7 +389,7 @@
       const g = this.game;
       this.place();
       $('inviteJoin').hidden = !this.me || !this.code;
-      $('boardTitle').textContent = this.league ? this.league.name : 'Leaderboard';
+      $('boardTitle').textContent = this.league ? this.league.name : 'Overall records';
       $('boardInvite').hidden = !this.league;
       $('boardLeagues').textContent = this.leagues.length ? 'Your leagues' : 'Make a private league';
       $('leagueWhy').hidden = !!this.me;
@@ -403,13 +403,14 @@
       for (const box of document.querySelectorAll('.scope')) {
         box.hidden = !this.me || !this.leagues.length;
         const small = !!box.closest('#menuBoard');
-        box.replaceChildren(...[...this.leagues, { id: '', name: 'Everyone' }].map((l) => {
+        // Your leagues are tabs. Overall isn't one of them, so it is a button at the end.
+        box.replaceChildren(...[...this.leagues, { id: '', name: 'Overall' }].map((l) => {
           const on = l.id === (this.league ? this.league.id : '');
           const b = button(l.name, () => {
             this.show(l.id);
             this.render();
             g.loadBoard($(small ? 'menuBoard' : 'sumBoard'), 10);
-          }, on ? 'on' : '');
+          }, `${on ? 'on' : ''}${l.id ? '' : ' overall'}`.trim());
           b.setAttribute('aria-pressed', on);
           return b;
         }));

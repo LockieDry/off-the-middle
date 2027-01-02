@@ -29,10 +29,10 @@
   // worse, there is longer to meet the ball, and a near miss still gets a touch.
   CK.LEVELS = {
     backyard: { name: 'Backyard', wit: 0.1, pace: 0.46, width: 1.32, front: 1.65, back: 1.1, reach: 0.085, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1, settle: 1, fresh: 0, sky: 0.05 },
-    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.32, front: 1.35, back: 1.0, reach: 0.06, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9, settle: 6, fresh: 0.25, sky: 0.06 },
-    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.32, front: 1.1, back: 0.87, reach: 0.045, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8, settle: 12, fresh: 0.5, sky: 0.08 },
-    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.32, front: 0.92, back: 0.76, reach: 0.032, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7, settle: 18, fresh: 0.8, sky: 0.09 },
-    test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6, settle: 24, fresh: 1, sky: 0.1 },
+    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.32, front: 1.35, back: 1.0, reach: 0.06, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9, settle: 4, fresh: 0.25, sky: 0.06 },
+    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.32, front: 1.1, back: 0.87, reach: 0.045, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8, settle: 8, fresh: 0.5, sky: 0.08 },
+    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.32, front: 0.92, back: 0.76, reach: 0.032, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7, settle: 12, fresh: 0.8, sky: 0.09 },
+    test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6, settle: 15, fresh: 1, sky: 0.1 },
   };
 
   // On a worn pitch (`late` from CK.crumble) the ball stops and bounces unevenly, so a shot
@@ -57,14 +57,15 @@
   });
 
   // Two things change through an innings. Your eye comes in over about `settle` balls: until
-  // then a real swing is harder to time (`SHARP`) and mistakes cost more. Your energy goes in
+  // then a real swing is harder to time (`SHARP`) and mistakes cost more. Some of that never
+  // goes (`KEEN`), so that sixes are still hard once you're set. Your energy goes in
   // a long one (`work`, from CK.TestMatch.toil): then your big shots have less in them
   // (`TIRED`). `fresh` is how much both matter at each level. Blocks and pushes don't
   // change. Check with intent `real` in test/sim.js.
   CK.seeing = function (l, seen, work) {
     const eye = clamp(seen / l.settle, 0, 1);
     const tired = smooth(90, 330, work);
-    return { eye, tired, loose: (1 - eye) ** 1.3 * l.fresh, weary: tired * l.fresh };
+    return { eye, tired, loose: lerp(KEEN, 1, (1 - eye) ** 1.3) * l.fresh, weary: tired * l.fresh };
   };
 
   const HALF_W = 0.054;
@@ -74,6 +75,7 @@
   const TURN = 0.05; // s to see whether a bat coming down is a glance or a backswing
   const HANG = 4; // how much more distance a mistimed one loses then
   const TIRED = 0.14; // how much pace off the bat goes when you're worn out
+  const KEEN = 0.28; // how much of being new to the crease stays once your eye is in
   const SHARP = 0.55; // how much of the time to hit it goes, first ball
   const FLAT_OUT = 38.5; // m/s off the bat, for a ball in the air
   const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge

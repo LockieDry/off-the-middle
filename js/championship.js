@@ -78,7 +78,7 @@
   };
 
   const years = (n) => `${2025 + 2 * n}–${String(27 + 2 * n).padStart(2, '0')}`;
-  const mine = (i) => (i.w ? 'w' : i.y ? 'd' : i.z ? 't' : 'l');
+  const mine = (i) => (i.w ? 'w' : i.y ? 'd' : i.z || /tied/.test(i.q || '') ? 't' : 'l');
   const nth = (k) => `${k}${['th', 'st', 'nd', 'rd'][k] || 'th'}`;
 
   // Where a career's championship is up to:
@@ -86,6 +86,7 @@
   //   next          your country's next Test { against, home, nth, of, final }
   //   champions     who won it, if the cycle in `rows` is over (two names if shared)
   //   news          what the last Test in the log meant, in sentences
+  //   titles        the years of every championship you won by playing in the final
   W.view = function (c) {
     const us = c.country;
     const inIt = W.member(us);
@@ -97,6 +98,7 @@
     const log = from < 0 ? [] : c.log.slice(from);
     let k = 0;
     let done = null;
+    const titles = [];
     for (let n = 0; ; n++) {
       const y = cycle(seed, n);
       // Countries outside the championship just see it go by, at an ordinary team's pace.
@@ -109,7 +111,7 @@
         if (k >= log.length) {
           const next = inIt ? { against: x.s.home === us ? x.s.away : x.s.home, home: x.s.home === us, nth: x.nth, of: x.s.of, final: false } : null;
           // Between cycles, leave the finished table up.
-          return i || !done ? { years: years(n), rows: W.table(y.tests, at), next, champions: null, news } : { ...done, next };
+          return i || !done ? { years: years(n), rows: W.table(y.tests, at), next, champions: null, news, titles } : { ...done, next };
         }
         const played = log[k++];
         at = last ? Infinity : x.at;
@@ -135,18 +137,21 @@
       let win = '';
       if (a === us || b === us) {
         const them = a === us ? b : a;
-        if (k >= log.length) return { years: years(n), rows, next: { against: them, home: false, nth: 1, of: 1, final: true }, champions: null, news: [...news, `They will play ${them} in the final in London.`] };
+        if (k >= log.length) return { years: years(n), rows, next: { against: them, home: false, nth: 1, of: 1, final: true }, champions: null, news: [...news, `They will play ${them} in the final in London.`], titles };
         const played = log[k++];
         if (played.s === 3) res = a === us ? mine(played) : FLIP[mine(played)];
         win = res === 'w' ? a : res === 'l' ? b : '';
+        if (win === us && played.s === 3) titles.push(years(n));
         news = [win === us ? `${us} are Test champions!` : win ? `${win} are Test champions. ${us} are runners-up.` : `The final ends level, so ${us} and ${them} share the Test Championship.`];
       } else {
         win = res === 'w' ? a : res === 'l' ? b : '';
         news.push(win ? `${win} beat ${win === a ? b : a} in the final in London to be Test champions.` : `${a} and ${b} share the championship after a level final in London.`);
       }
-      done = { years: years(n), rows, champions: win ? [win] : [a, b], news: inIt ? news : [] };
+      done = { years: years(n), rows, champions: win ? [win] : [a, b], news: inIt ? news : [], titles };
     }
   };
+
+  W.titles = (c) => W.view(c).titles;
 
   W.about = (x, ground) => (x.final ? 'Test Championship final, London' : `${nth(x.nth)} Test of ${x.of}, ${ground || (x.home ? 'at home' : 'away')}`);
 

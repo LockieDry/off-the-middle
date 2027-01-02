@@ -34,6 +34,7 @@
   T.left = left;
   T.day = (m) => Math.min(shape(m).days, Math.floor(m.gone / shape(m).day) + 1);
   T.dayDone = (m) => Math.ceil(m.gone / shape(m).day); // at a break: the day it was in
+  T.days = (m) => shape(m).days;
   T.kind = (m) => (m.stage === 2 ? 'State match' : 'Test match');
   // How much a long innings has taken out of you (your energy), for CK.seeing: balls and runs both do, and
   // a break gives some of it back. Older matches never kept count.
@@ -42,10 +43,15 @@
   T.rested = (work, brk) => work * ({ Stumps: 0.45 }[brk] || 0.8);
   // Balls towards getting your eye in. A break costs you some of it, and a night most of it.
   // SETTLE is `settle` in CK.LEVELS, for State and Test matches.
-  T.SETTLE = { 2: 18, 3: 24 };
+  T.SETTLE = { 2: 12, 3: 15 };
   T.seen = (m) => m.seen ?? (m.balls || 0);
-  T.unseen = (m) => (Math.min(T.seen(m), T.SETTLE[m.stage] || 24) * (m.brk === 'Stumps' ? 1 : 2)) / 3;
+  T.unseen = (m) => (Math.min(T.seen(m), T.SETTLE[m.stage] || 15) * (m.brk === 'Stumps' ? 1 : 2)) / 3;
   T.session = (m) => ['morning', 'afternoon', 'evening'][Math.floor((3 * (Math.min(m.gone, full(m) - 1) % shape(m).day)) / shape(m).day)];
+  // The break that ends this session, and how many overs away it is.
+  T.until = function (m) {
+    const s = shape(m).day / 3;
+    return { brk: ['Lunch', 'Tea', 'Stumps'][Math.floor(m.gone / s) % 3], overs: Math.ceil((s - (m.gone % s)) / 6), last: left(m) <= s };
+  };
   T.lead = (m, us = true) => total(m, us) - total(m, !us);
   T.over = (m) => {
     const i = now(m);

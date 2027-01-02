@@ -214,6 +214,42 @@
     }
   }
 
+  // Facts as pills, side by side: each is [text, class] or just text, and anything empty is
+  // left out. The looks are under `.pill` in css/style.css. They are never buttons.
+  CK.pills = function (...facts) {
+    const row = document.createElement('span');
+    row.className = 'pills';
+    for (const [text, cls] of facts.filter(Boolean).map((x) => (x instanceof Node ? [x] : [].concat(x)))) {
+      if (!text) continue;
+      if (text instanceof Node) {
+        row.append(text, ' ');
+        continue;
+      }
+      const el = document.createElement('span');
+      el.className = `pill ${cls || ''}`.trim();
+      el.textContent = text;
+      row.append(el, ' '); // the space is for screen readers
+    }
+    return row;
+  };
+  // The level someone plays at, or that they have finished.
+  CK.levelPill = (stage, retired) => (retired ? ['Retired', 'over'] : [CK.Career.STAGES[stage].name, `s${stage}`]);
+  // Test Championships won: a trophy, and how many.
+  CK.cupPill = function (n) {
+    if (!n) return null;
+    const el = document.createElement('span');
+    const says = `${n} Test Championship${n === 1 ? '' : 's'} won`;
+    el.className = 'pill cup';
+    el.title = says;
+    el.setAttribute('role', 'img');
+    el.setAttribute('aria-label', says);
+    el.innerHTML = '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 3h10v6a5 5 0 0 1-10 0zM7 5H3.5a3.5 3.5 0 0 0 4 5M17 5h3.5a3.5 3.5 0 0 1-4 5M12 14v4M8 20.5h8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    el.append(n);
+    return el;
+  };
+  CK.skyPill = (m, day) => (m && m.pitch ? CK.Conditions.skyName(CK.Conditions.cloud(m, day)).replace(/^./, (c) => c.toUpperCase()) : '');
+  CK.resultPill = (m, text) => [text, m.w || m.won ? 'won' : m.y || m.z || m.drawn || /tied/i.test(m.text || text) ? '' : 'lost'];
+
   CK.Hud = Hud;
   CK.$ = $;
 })(window);

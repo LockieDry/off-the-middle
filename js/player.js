@@ -122,8 +122,10 @@
       const cash = C().money(c);
       const lost = log.filter((m) => P.outcome(m) === 'Lost').length;
       const test = log.findIndex((m) => m.s === 3);
+      const { titles } = CK.Championship.view(c);
       kids.push(part('Records', pairs([
         ['Matches', [count(t.wins, 'win'), t.draws ? count(t.draws, 'draw') : '', count(lost, 'loss', 'losses')].filter(Boolean).join(', ')],
+        titles.length && ['Test Championships', titles.join(', ')],
         test >= 0 && ['Test debut', `Age ${C().ageAfter(test)}, match ${test + 1}`],
         longest && ['Longest six', `${longest.toFixed(1)} m`],
         sixes && ['Most sixes in an innings', sixes],
@@ -153,22 +155,20 @@
   }
 
   function history(c, view, again) {
-    const { STAGES } = C();
     const all = P.innings(c.log);
     const levels = [...new Set(all.map((i) => i.stage))].sort((a, b) => b - a);
     const list = all.filter((i) => view.level === 'all' || i.stage === view.level).reverse();
     if (view.sort === 'top') list.sort((a, b) => b.runs - a.runs || a.out - b.out || a.balls - b.balls);
     const row = (i) => {
       const { m } = i;
-      const level = STAGES[i.stage].name;
       const when = m.at ? new Date(m.at).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
-      const nth = i.nth ? `, ${i.nth === 1 ? '1st' : '2nd'} inns` : '';
+      const nth = i.nth && `${i.nth === 1 ? '1st' : '2nd'} innings`;
       const hits = [i.fours && count(i.fours, 'four'), i.sixes && count(i.sixes, 'six', 'sixes')].filter(Boolean).join(', ');
       return el('li', '',
-        el('span', 'vs', m.v ? `v ${m.v}` : `Match ${i.match}`, el('small', '', `${level}${nth}`)),
+        el('span', 'vs', m.v ? `v ${m.v}` : `Match ${i.match}`, CK.pills(CK.levelPill(i.stage), nth)),
         el('span', `score${i.runs >= 100 ? ' ton' : i.runs >= 50 ? ' fifty' : ''}`, el('b', '', `${i.runs}${i.out ? '' : '*'}`), ` (${i.balls})`),
         el('span', 'how', [i.out ? i.how || 'Out' : 'Not out', hits].filter(Boolean).join(', ')),
-        el('span', 'res', m.q || P.outcome(m)), el('span', 'when', when));
+        el('span', 'res', CK.pills(CK.resultPill(m, P.outcome(m))), (/by .*$/.exec(m.q || '') || [''])[0]), el('span', 'when', when));
     };
     const kids = [];
     if (levels.length > 1) kids.push(pick([['all', 'All'], ...levels.map((s) => [s, short(s)])], view.level, (level) => again({ level, shown: PAGE }), 'Level'));
@@ -184,6 +184,12 @@
     return kids;
   }
 
+  // One of several careers, by its Test runs as on the leaderboard, or by level if it has none.
+  P.careerName = function (k) {
+    const tests = P.stats(k.log.filter((m) => m.s === 3)).runs;
+    return `${k.retired ? 'Retired' : 'Current'}: ${tests ? count(tests, 'Test run') : `${C().STAGES[k.stage].name}, ${count(P.stats(k.log).runs, 'run')}`}`;
+  };
+
   // Fill `box` with the page for `name`.
   P.show = function (box, name, data) {
     const careers = data.careers || [];
@@ -193,10 +199,19 @@
       const c = careers[view.career];
       const kids = [el('h1', '', c ? c.name : name)];
       if (c) {
-        const where = c.retired ? 'retired' : `${C().STAGES[c.stage].name} cricket`;
-        kids.push(el('p', 'who', [c.country, where, `age ${C().ageAfter(c.log.length)}`, `${c.left ? 'left' : 'right'}-hand bat`, c.retired ? '' : C().order(c) === 2 ? 'opens' : `bats at ${C().spotName(C().order(c))}`].filter(Boolean).join(', ')));
+        const spot = C().order(c);
+        kids.push(el('p', 'who', CK.pills(CK.levelPill(c.stage, c.retired), CK.cupPill(CK.Championship.titles(c).length), c.country, `Age ${C().ageAfter(c.log.length)}`, `${c.left ? 'Left' : 'Right'}-handed`, !c.retired && (spot === 2 ? 'Opens' : `Bats ${C().spotName(spot)}`))));
       }
-      if (careers.length > 1) kids.push(pick(careers.map((k, i) => [i, `${count(P.stats(k.log).runs, 'run')}${k.retired ? ', retired' : ''}`]), view.career, (career) => draw({ career, level: 'all', shown: PAGE }), 'Career'));
+      if (careers.length > 1) {
+        const list = el('select', 'careers');
+        list.setAttribute('aria-label', 'Career');
+        careers.forEach((k, i) => list.append(new Option(P.careerName(k), i, false, i === view.career)));
+        list.addEventListener('change', () => {
+          draw({ career: +list.value, level: 'all', shown: PAGE });
+          box.querySelector('.careers').focus({ preventScroll: true });
+        });
+        kids.push(list);
+      }
       if (c) {
         const tabs = pick([['stats', 'Stats'], ['log', 'Match history']], view.tab, (tab) => draw({ tab }), 'Page');
         tabs.classList.add('pages');

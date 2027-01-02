@@ -281,4 +281,22 @@ begin
   end loop;
   select string_agg(b.name || ' ' || b.runs, ', ' order by b.place) into n from public.career_board() b;
   assert n = 'Fallen 600, Newcap 940, Stater 300, Clubber 5000', n;
+  -- Starting again: the old career keeps its place, marked as retired, and the bio opens on the new one.
+  update public.careers set retired = true where name = lot[1];
+  insert into public.careers (name, country, stage, matches) values (lot[1], 'India', 0, 1) returning id into c;
+  insert into public.career_innings (career, match, stage, runs, balls, is_out, fours, sixes, won) values (c, 1, 0, 20, 30, true, 0, 0, true);
+  update public.careers set matches = 2 where name = lot[1] and retired;
+  select string_agg(b.name || ' ' || b.retired, ', ' order by b.place) into n from public.career_board() b where b.name = lot[1];
+  assert n = lot[1] || ' true', n;
+  select string_agg(b.name || ' ' || b.runs, ', ' order by b.place) into n from public.career_board(p_current => true) b;
+  assert n = 'Newcap 940, Stater 300, Clubber 5000, Fallen 20', n;
+  assert (select bool_and(b.retired = (b.name = lot[1])) from public.top_earners(50) b where b.name = any(lot));
+  -- Titles can't be more than the finals there have been, or the Tests won.
+  select id into c from public.careers where name = lot[2];
+  assert public.save_titles(c, 5) = 0;
+  update public.careers set matches = 40 where id = c;
+  assert public.save_titles(c, 5) = 1;
+  assert (select b.titles from public.career_board() b where b.name = lot[2]) = 1;
+  n := public.player_page(lot[1]) -> 'careers' -> 0 ->> 'retired';
+  assert n = 'false', 'the bio opens on ' || n;
 end $$;

@@ -117,7 +117,7 @@
     // How well you're seeing it. In the nets you've had plenty of throwdowns.
     get seeing() {
       const m = this.inCareer && this.match;
-      return m ? CK.seeing(this.level, CK.TestMatch.seen(m), CK.TestMatch.work(m)) : { eye: 1, tired: 0, loose: 0, weary: 0 };
+      return m ? CK.seeing(this.level, CK.TestMatch.seen(m), CK.TestMatch.work(m)) : CK.seeing(this.level, this.level.settle, 0);
     }
 
     // Stand right- or left-handed, as in your career, in the nets too.
@@ -200,6 +200,7 @@
         this.start();
       });
       $('resume').addEventListener('click', () => this.resume());
+      $('brkGo').addEventListener('click', () => this.resume());
       $('quit').addEventListener('click', () => this.toMenu());
       $('again').addEventListener('click', () => this.start());
       $('updateBtn').addEventListener('click', () => this.update());
@@ -523,6 +524,12 @@
           if (left === !!c.left) c.handDue = false;
           keep();
         }
+        const cups = CK.Championship.titles(c).length;
+        if (cups !== (c.cups || 0)) {
+          await CK.Scores.saveTitles(c.id, cups);
+          c.cups = cups;
+          keep();
+        }
         while ((c.told || 0) < c.sent) {
           const news = C.details(c);
           const some = news.filter((d) => d.v);
@@ -610,18 +617,21 @@
       $('sponsorHint').textContent = offer ? 'New offer' : `${stuck} on your bat`;
       $('sponsorHint').className = offer ? 'new' : '';
       $('homeSponsor').hidden = !offer;
-      $('moreSide').textContent = `Age ${C.age(c)}, ${c.done ? 'not selected' : c.stage === 3 ? `Tests for ${c.country}` : `${C.STAGES[c.stage].name} cricket`}`;
+      $('moreSide').replaceChildren(CK.pills(c.done ? ['Not selected', 'over'] : CK.levelPill(c.stage), CK.cupPill(CK.Championship.titles(c).length), `Age ${C.age(c)}`, c.country));
       const T = CK.TestMatch;
       const tests = c.stage === 3 || c.log.some((i) => i.s === 3);
       const wtc = tests ? CK.Championship.view(c) : null;
       const up = c.stage === 3 && wtc.next;
       const spot = up && CK.Conditions.venue(c, up);
       const live = c.live && c.live.inns && c.live;
-      $('cSide').textContent = `${c.name}, age ${C.age(c)}`;
+      $('cSide').replaceChildren(c.name, CK.pills(`Age ${C.age(c)}`));
       $('cAge').hidden = c.done || !C.slowing(c);
       $('cAge').textContent = `${C.slowing(c)}, so batting is harder. It's your age, not your form.`;
       $('cTitle').textContent = c.done ? 'A career to look back on' : live ? `${live.stage === 3 ? c.country : T.kind(live)} v ${live.against}` : up ? `${c.country} v ${up.against}` : `${C.STAGES[c.stage].name} cricket`;
-      $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account in the menu.' : live ? `Day ${T.day(live)}. ${T.stand(live)}. ${CK.Conditions.about(live, T.day(live))}` : up ? `${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
+      const { PITCH } = CK.Conditions;
+      $('cLive').replaceChildren(...(c.done ? ['Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account in the menu.']
+        : live ? [CK.pills(`Day ${T.day(live)}`, this.standPill(live), live.pitch && PITCH[live.pitch].name, CK.skyPill(live, T.day(live)))]
+        : up ? [CK.pills(...CK.Championship.about(up, spot.ground).split(', '), PITCH[spot.pitch].name), PITCH[spot.pitch].tip] : []));
       $('wtcFold').hidden = !tests;
       if (tests) {
         this.showWtc($('menuWtc'), wtc);
@@ -649,7 +659,6 @@
       }));
       $('cMore').textContent = all.matches ? `${plural(all.wins, 'win')}, ${all.draws ? `${plural(all.draws, 'draw')}, ` : ''}${plural(all.fours, 'four')}, ${all.sixes} ${all.sixes === 1 ? 'six' : 'sixes'}, ${plural(all.ducks, 'duck')}` : '';
       $('statsFold').hidden = !all.matches;
-      $('statsHint').textContent = `${plural(all.runs, 'run')}, average ${dp(all.average)}`;
       const cash = C.money(c);
       const total = document.createElement('b');
       total.textContent = dollars(cash.total);
@@ -716,6 +725,12 @@
       box.append(row, no);
     }
 
+    // How the match stands, with a lead in green.
+    standPill(m) {
+      const says = CK.TestMatch.stand(m);
+      return [says.replace(/^You (.)/, (_, c) => c.toUpperCase()), /^You lead/.test(says) ? 'won' : ''];
+    }
+
     // A payslip for the match.
     showPay(fee, paid) {
       const match = paid.reduce((a, p) => a + p.match, 0);
@@ -725,7 +740,7 @@
       if (bonus) parts.push(`${dollars(bonus)} in bonuses`);
       const total = document.createElement('b');
       total.textContent = dollars(fee + match + bonus);
-      $('sumPay').replaceChildren('You earned ', total, parts.length > 1 ? `: ${parts.join(', ')}.` : ', your match fee.');
+      $('sumPay').replaceChildren('You earned ', total, CK.pills(...(parts.length > 1 ? parts : ['Match fee'])));
     }
 
     // What the sponsors made of the match just finished.
@@ -802,7 +817,7 @@
       this.input.unlock();
       this.hud.hint('');
       $('sumTotal').textContent = `${a.r}${a.o ? '' : ' not out'}`;
-      $('sumNote').textContent = `Off ${plural(a.b, 'ball')}${a.o ? `, ${CK.TestMatch.named(a.o, m.against)}` : ''}.${a.d ? ` Longest six ${a.d.toFixed(1)} m.` : ''}`;
+      $('sumNote').replaceChildren(CK.pills(plural(a.b, 'ball'), a.o && CK.TestMatch.named(a.o, m.against), a.d && `Longest six ${a.d.toFixed(1)} m`));
       this.showInnings(m);
       $('sumNews').className = '';
       $('sumNews').textContent = `${m.follow ? (CK.TestMatch.lead(m) < 0 ? 'You have to follow on. ' : 'They followed on. ') : ''}${CK.TestMatch.stand(m)}. ${m.wkts ? `You're in next, at ${m.team} for ${m.wkts}` : 'You open the innings'}.`;
@@ -830,7 +845,10 @@
       this.hud.hint('');
       this.showInnings(m.inns ? m : null);
       $('sumTotal').textContent = m.inns ? m.inns.filter((i) => i.you).map((i) => i.you).join(' and ') : `${m.runs}${m.out ? '' : ' not out'}`;
-      $('sumNote').textContent = m.inns ? `${result}${m.end.drawn ? '' : `, on day ${T.day(m)}`}.` : `Off ${plural(m.balls, 'ball')}${m.out ? `, ${CK.TestMatch.named(m.out, m.against)}` : ''}. ${m.longest ? `Longest six ${m.longest.toFixed(1)} m. ` : ''}${result}.`;
+      $('sumNote').replaceChildren(CK.pills(
+        CK.resultPill(m.inns ? m.end : c.log[c.log.length - 1], result),
+        ...(m.inns ? [!m.end.drawn && `Day ${T.day(m)}`] : [plural(m.balls, 'ball'), m.out && T.named(m.out, m.against), m.longest && `Longest six ${m.longest.toFixed(1)} m`])
+      ));
       const news = $('sumNews');
       news.className = move > 0 ? 'up' : '';
       news.textContent = move > 0 ? `You've been picked for ${C.stageName(c)}!` : c.done ? `At ${C.age(c)}, you've been left out by the local club, and nobody else is calling. That's the end of a career of ${matches(c.log.length)}.` : move < 0 ? `You've been dropped to ${C.stageName(c)}.` : '';
@@ -858,28 +876,11 @@
 
     // ---- leaderboards ---------------------------------------------------------
     get boardKey() {
-      return this.board || 'career';
+      // Only a league has a board for the careers its players are in now.
+      return this.board && (this.board !== 'current' || this.players.league) ? this.board : 'career';
     }
     get boardAt() {
       return `${this.boardKey} ${this.players.league ? this.players.league.id : ''}`;
-    }
-
-    // Batting averages the way scorecard sites set them out: a row for each level played.
-    levelTable(levels) {
-      const table = document.createElement('table');
-      const head = table.createTHead().insertRow();
-      for (const h of ['', 'Mat', 'Runs', 'HS', 'Ave', 'SR', '100', '50']) {
-        const th = document.createElement('th');
-        th.textContent = h;
-        head.append(th);
-      }
-      const body = table.createTBody();
-      for (const l of levels) {
-        const tr = body.insertRow();
-        const ave = l.average === null ? '–' : (+l.average).toFixed(1);
-        for (const v of [CK.Career.STAGES[l.stage].name, l.matches, l.runs, `${l.best}${l.best_not_out ? '*' : ''}`, ave, Math.round(l.rate), l.hundreds, l.fifties]) tr.insertCell().textContent = v;
-      }
-      return table;
     }
 
     async loadBoard(box, n) {
@@ -890,7 +891,8 @@
       const mine = this.players.me ? this.players.me.name : this.career && this.career.name;
       if (league) n = 50; // the whole league
       const rich = key === 'money';
-      const career = key === 'career';
+      const now = key === 'current';
+      const career = key === 'career' || now;
       const small = box === $('menuBoard');
       if (small) this.boardFor = at;
       const sixes = key === 'sixes';
@@ -898,47 +900,62 @@
         const on = el.dataset.board === key;
         el.classList.toggle('on', on);
         el.setAttribute('aria-pressed', on);
+        if (el.dataset.board === 'current') el.hidden = !league;
+        if (el.dataset.board === 'career') el.textContent = league ? 'Records' : 'Test runs';
       });
-      box.querySelector('h2').textContent = sixes ? 'Longest sixes, all levels' : rich ? 'Career earnings' : 'Most runs in Tests';
+      box.classList.toggle('inLeague', !!league);
+      box.querySelector('h2').textContent = sixes ? 'Longest six' : rich ? 'Most earned in a career' : now ? 'Test runs in the career they\'re playing now' : 'Most Test runs in a career';
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
       note.textContent = 'Loading…';
       try {
         const ask = Math.min(100, n + this.players.hidden.length); // some may not be shown
-        const all = await (rich ? CK.Scores.earnings(ask, who) : sixes ? CK.Scores.sixes(ask, who) : CK.Scores.careers(ask, who));
+        const all = await (rich ? CK.Scores.earnings(ask, who) : sixes ? CK.Scores.sixes(ask, who) : now ? CK.Scores.current(ask, who) : CK.Scores.careers(ask, who));
         if (at !== this.boardAt) return;
         const rows = all.filter((r) => !this.players.hides(r.name)).slice(0, n);
         note.textContent = this.players.missing(rows, key) || (rows.length ? '' : 'Nobody yet. You could be first.');
-        const played = (r) => `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${matches(r.matches)}`;
+        // Their best career can be one that is over, with another under way: their bio has both.
+        const level = (r) => CK.levelPill(r.stage, r.retired);
+        const name = (r) => {
+          const el = document.createElement('b');
+          el.textContent = r.name;
+          return el;
+        };
         // Runs in Tests are what count. Runs at every level go beside them.
         const count = (k) => k.toLocaleString('en-AU');
         const tests = (r) => ((r.levels || []).find((l) => l.stage === 3) || { runs: 0 }).runs;
-        const overall = (r) => `${tests(r) ? '' : `${CK.Career.STAGES[r.stage].name}, `}${count(r.runs)} overall`;
+        const overall = (r) => [CK.pills((r.retired || !tests(r)) && level(r)), `${count(r.runs)} overall`];
         const mineIs = (r) => mine && r.name.toLowerCase() === mine.toLowerCase();
-        list.classList.toggle('slim', !league); // one line each for people you may not know
+        const make = (tag, cls, ...kids) => {
+          const el = document.createElement(tag);
+          el.className = cls;
+          el.append(...kids);
+          return el;
+        };
+        // In a league, the figures that sum up a Test career. The rest is on the player's page.
+        const figures = (r) => {
+          const t = (r.levels || []).find((l) => l.stage === 3);
+          const all = [[count(r.runs), 'runs overall']];
+          if (t) all.unshift([t.average === null ? '–' : (+t.average).toFixed(1), 'Test average'], [`${t.best}${t.best_not_out ? '*' : ''}`, 'Test best'], [t.hundreds, 'Test 100s']);
+          return make('span', 'off', ...all.map(([n, what]) => make('span', 'fig', make('b', '', n), ` ${what}`)));
+        };
+        list.classList.toggle('slim', !league); // no figures for people you may not know
         list.replaceChildren(...rows.map((r) => {
-          const li = document.createElement('li');
-          li.classList.toggle('me', !!mineIs(r));
-          const off = sixes ? (r.level ? CK.LEVELS[r.level].name : CK.Career.STAGES[r.stage].name)
-            : !career ? (league ? played(r) : CK.Career.STAGES[r.stage].name)
-            : league ? `${CK.Career.STAGES[r.stage].name}, age ${CK.Career.ageAfter(r.matches)}, ${count(r.runs)} overall` : overall(r);
-          for (const [cls, text] of [['at', r.place], ['who', r.name], ['runs', rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : count(tests(r))], ['off', off]]) {
-            const el = document.createElement('span');
-            el.className = cls;
-            el.textContent = text;
-            li.append(el);
-          }
+          const li = make('li', mineIs(r) ? 'me' : '');
+          const total = rich ? dollars(r.earned) : sixes ? `${(+r.metres).toFixed(1)} m` : count(tests(r));
+          const where = sixes && r.level ? CK.LEVELS[r.level].name : level(r);
+          const facts = CK.pills(career && CK.cupPill(r.titles), league && !(career && r.stage === 3 && !r.retired) && where);
+          li.append(make('span', 'at', r.place), make('span', 'who', name(r), facts));
+          li.append(make('span', 'runs', total, ...(career && league ? [make('small', '', 'Test runs')] : [])));
+          if (!league) li.append(make('span', 'off', ...(career ? overall(r) : [CK.pills(where)])));
+          else if (career) li.append(figures(r));
           const bio = document.createElement('button');
           bio.type = 'button';
           bio.className = 'bio';
-          bio.textContent = 'Full bio';
           bio.setAttribute('aria-label', `Full bio of ${r.name}`);
           li.append(bio);
           li.addEventListener('click', () => this.openPlayer(r.name)); // anywhere on the row
-          // Only the levels that count for most; the rest are on the player's page.
-          const best = career && league && r.levels ? r.levels.filter((l) => l.stage >= 2) : [];
-          if (best.length) li.append(this.levelTable(best));
           return li;
         }));
       } catch (e) {
@@ -1033,7 +1050,7 @@
     }
 
     screen(name) {
-      for (const s of ['menu', 'pauseBox', 'summary', 'player']) $(s).classList.toggle('on', s === name);
+      for (const s of ['menu', 'pauseBox', 'break', 'summary', 'player']) $(s).classList.toggle('on', s === name);
       this.hud.show(!name);
       document.body.classList.toggle('playing', !name);
     }
@@ -1082,7 +1099,8 @@
       // The full card says everything the short one does.
       this.showInnings(CK.showScorecard($('pauseCard'), test, true) ? null : test, $('pauseInns'));
       $('pauseBox').scrollTop = 0;
-      $('pauseStand').textContent = test ? `${CK.TestMatch.stand(test)}. You're ${test.runs} not out. ${CK.Conditions.about(test, CK.TestMatch.day(test))}` : this.inCareer && this.match ? CK.Conditions.about(this.match) : '';
+      const m = this.inCareer && this.match;
+      $('pauseStand').replaceChildren(...(m ? [CK.pills(test && this.standPill(test), test && `${test.runs} not out`, m.pitch && CK.Conditions.PITCH[m.pitch].name, CK.skyPill(m, test ? CK.TestMatch.day(test) : 1))] : []));
       this.screen('pauseBox');
       this.sync();
     }
@@ -1137,6 +1155,7 @@
         if (mem) this.recall(mem);
         this.saveCareer();
       }
+      this.warned = -9;
       this.hud.card(null);
       this.hud.over([]);
       this.pickBowler();
@@ -1147,8 +1166,10 @@
       if (this.inCareer) {
         const m = this.match;
         // Left just after a ball: finish what it started.
-        if (!CK.Career.ended(m) && m.due) this.partnerBats();
+        const said = !CK.Career.ended(m) && m.due ? this.partnerBats() : '';
         if (CK.Career.ended(m)) return this.endInnings();
+        if (said && m.brk) return this.interval(said);
+        m.brk = ''; // closed during a break
         this.hud.over(m.all % 6 ? m.over : []);
         this.refresh();
         const T = CK.TestMatch;
@@ -1816,16 +1837,56 @@
       if (CK.Career.ended(m)) this.pending = () => this.endInnings();
       else if (m.due) this.pending = () => {
         const said = this.partnerBats();
-        const score = `${m.team} for ${m.wkts}`;
-        // Overnight the sky can change, which matters: cloud means swing.
-        const day = CK.TestMatch.dayDone(m);
-        const sky = [day, day + 1].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
-        const change = /Rain/.test(m.brk) ? ` ${plural(m.wet, 'over')} lost.` : m.brk === 'Stumps' && day < 5 && sky[0] !== sky[1] ? ` Tomorrow will be ${sky[1]}${sky[1] === 'cloudy' ? ', so expect swing' : ''}.` : '';
-        if (m.brk) this.hud.call(m.brk, `Day ${CK.TestMatch.dayDone(m)}, ${score}. ${said}${change && `.${change}`}`, '', change ? 4400 : 3400);
-        else this.hud.call(score, said, '', 3000);
-        m.brk = '';
-        if (CK.Career.ended(m)) this.endInnings();
+        if (CK.Career.ended(m)) return this.endInnings();
+        if (m.brk) return this.interval(said);
+        this.hud.call(`${m.team} for ${m.wkts}`, `${said}${this.lastOver()}`, '', 3000);
       };
+    }
+
+    // Said once, as the last over of a session is about to start.
+    lastOver() {
+      const m = this.match;
+      if (!m.inns) return '';
+      const { brk, overs, last } = CK.TestMatch.until(m);
+      const ends = Math.ceil(m.gone / 6);
+      if (overs !== 1 || this.warned === ends || this.warned === ends - 1) return '';
+      this.warned = ends;
+      return `. Last over ${last ? 'of the match' : `before ${brk.toLowerCase()}`}`;
+    }
+
+    // Lunch, tea, stumps or rain: play stops until you go back out.
+    interval(said) {
+      const T = CK.TestMatch;
+      const m = this.match;
+      const day = T.day(m);
+      const rain = /Rain/.test(m.brk);
+      const night = m.brk === 'Stumps';
+      const { brk, overs, last } = T.until(m);
+      const sky = [day - 1, day].map((d) => CK.Conditions.skyName(CK.Conditions.cloud(m, d)));
+      const notes = [
+        /comes in/.test(said) && `${said.replace(', and you\'re on strike', '')}.`,
+        night && sky[0] !== sky[1] && sky[1] === 'cloudy' && 'Expect swing under the cloud.',
+        this.seeing.eye < 1 && 'Your eye has dropped: play yourself back in.',
+      ].filter(Boolean);
+      $('brkName').textContent = m.brk;
+      $('brkWhen').textContent = rain ? `${plural(m.wet, 'over')} lost` : `Day ${night ? day - 1 : day} of ${T.days(m)}`;
+      $('brkTeam').textContent = `${m.team}/${m.wkts}`;
+      $('brkSide').textContent = m.us;
+      $('brkYou').textContent = `${m.runs}*`;
+      $('brkBalls').textContent = `You, off ${m.balls}`;
+      $('brkStand').replaceChildren(CK.pills(m.inns.length > 1 && this.standPill(m), night && CK.skyPill(m, day)));
+      $('brkNext').textContent = `Day ${day}, ${T.session(m)}`;
+      $('brkOvers').textContent = `${plural(overs, 'over')} ${last ? 'left in the match' : `to ${brk.toLowerCase()}`}`;
+      $('brkNote').textContent = notes.join(' ');
+      m.brk = '';
+      this.saveCareer();
+      this.pauseNext = false;
+      this.paused = true;
+      this.input.unlock();
+      this.hud.clearCall();
+      this.hud.card(null);
+      $('break').scrollTop = 0;
+      this.screen('break');
     }
 
     // The balls you don't face, up to when you are next on strike.
@@ -1859,10 +1920,10 @@
       if (m.inns) {
         const T = CK.TestMatch;
         const lead = T.lead(m);
-        const overs = Math.ceil(T.left(m) / 6);
+        const { brk, overs, last } = T.until(m);
         this.hud.board(
-          [['You', m.runs], [m.us, `${m.team}/${m.wkts}`], ['Overs left', overs]],
-          [[T.which(m), `Day ${T.day(m)}, ${T.session(m)}`, true],
+          [['You', m.runs], [m.us, `${m.team}/${m.wkts}`], [last ? 'Overs left' : `Overs to ${brk.toLowerCase()}`, overs]],
+          [[T.which(m), `Day ${T.day(m)} of ${T.days(m)}`, true],
             m.target ? [`Chasing ${m.target}`, `${Math.max(0, m.target - m.team)} to win`, true]
               : m.inns.length === 1 ? ['Batting first', `v ${m.against}`, true]
               : lead ? [`${lead < 0 ? 'Behind' : 'Ahead of'} ${m.against}`, `by ${Math.abs(lead)}`, true] : ['Scores level', `v ${m.against}`, true],

@@ -6,6 +6,8 @@
   g.frame = () => {};
   g.pause = () => {}; // hiding the tab must not stall a test
   g.hud.cut = (f) => f();
+  const { interval } = g; // straight back out after lunch
+  g.interval = (said) => { interval.call(g, said); g.resume(); };
   let T = performance.now();
   let cur = [innerWidth * 0.52, innerHeight * 0.8];
   g.last = T;

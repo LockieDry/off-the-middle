@@ -31,6 +31,7 @@
     sixes: (n = 10, who) => call('longest_sixes', { p_limit: n, ...only(who) }),
     // Careers: the rules are in supabase/careers.sql.
     careers: (n = 10, who) => call('career_board', { p_limit: n, ...only(who) }),
+    current: (n = 10, who) => call('career_board', { p_limit: n, ...only(who), p_current: true }), // careers still going
     earnings: (n = 10, who) => call('top_earners', { p_limit: n, ...only(who) }),
     startCareer: (c) => call('start_career', { p_name: c.name, p_country: c.country }),
     beginCareer: (player, country) => call('begin_career', { p_player: player, p_country: country }),
@@ -44,6 +45,7 @@
     dropDevice: (player, token) => call('drop_device', { p_player: player, p_token: token }),
     // Someone made a hundred: ask for the alerts to be sent. Nothing waits for it.
     knock: () => fetch(`${URL}/functions/v1/tons`, { method: 'POST', headers: { apikey: KEY }, keepalive: true }).catch(() => {}),
+    saveTitles: (id, n) => call('save_titles', { p_career: id, p_titles: n }),
     saveHand: (id, left) => call('save_hand', { p_career: id, p_left: left }),
     // Opponents, dismissals and results, for match histories. A player's page, by name.
     saveDetails: (id, details) => call('save_details', { p_career: id, p_details: details }),

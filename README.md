@@ -29,7 +29,8 @@ functions in `supabase/scores.sql` stay for pages opened before it went.
 
 One name and password covers your career and leagues, on any device. A private league is made from the Leagues
 row on the menu, and friends join by tapping the link it gives you. The leaderboards
-then show your league first, with Everyone (one line per player) one tap away. Whoever made the league can
+then show your league first: Records (each player's best career) and Current (the one they are playing now).
+Overall is one tap away, with the best career of every player, one line each. Whoever made the league can
 rename it and remove people, which also changes the link.
 
 It all lives in a Supabase project. The browser can only call the functions in
@@ -148,8 +149,10 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Getting the picture back after a phone drops the graphics | `build()` in `js/renderer.js`, `waitForPicture()` in `js/game.js` |
 | Full scorecards | `mark()` in `js/testmatch.js` for the figures, `js/scorecard.js` for the page |
 | Tests (five days of 90 overs) and State matches (four of 96): time, scoring, follow-ons, declarations | `TEST` and `STATE` in `js/testmatch.js`, `declares()` for when captains declare (check with `node test/testmatch.js`) |
+| Lunch, tea, stumps and rain: the break screen, and overs left in the session | `interval()` in `js/game.js`, `T.until` in `js/testmatch.js` |
 | Pitches, Test grounds, cloud and rain | `js/conditions.js` (check with `PITCH=green CLOUD=1 node test/sim.js test`) |
 | Test Championship: teams, points, fixtures | `js/championship.js` (check with `node test/championship.js`) |
+| Test Championships won, on the boards and bios | `titles` in `js/championship.js`, `save_titles` in `supabase/careers.sql` |
 | Career sponsors, what they ask for and their stickers | `LIST`, `ASK` and `GOOD` in `js/sponsors.js` |
 | Bat raise for 50, helmet off for 100, and how long they last | `SALUTE` and `drawSalute` in `js/figures.js` |
 | Match fees and sponsor payments | `fee` in `js/career.js` and `PAY` in `js/sponsors.js`, and the same numbers in `supabase/careers.sql` |
@@ -160,6 +163,7 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Field settings, catching, running | `js/fielding.js` |
 | Camera positions | `VIEWS` in `js/game.js`, and `PHONE` for small touch screens |
 | Finger control, and the help it gets | `slide()` in `js/input.js`, `forTouch` in `js/batting.js` |
+| Pills for facts (level, age, results), and their colours | `CK.pills` in `js/hud.js`, `.pill` in `css/style.css` |
 | What shows on a phone | the end of `css/style.css` |
 | Logging in, private leagues and invite links | `js/players.js`, and `supabase/players.sql` |
 | A player's full bio: stats and match history | `js/player.js`, and `player_page` in `supabase/careers.sql` |

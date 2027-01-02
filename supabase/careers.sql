@@ -47,6 +47,7 @@ revoke all on public.careers, public.career_innings from anon, authenticated;
 -- Whose career it is. Empty for one that never had a password.
 alter table public.careers add column if not exists player uuid references public.players (id);
 alter table public.careers add column if not exists retired boolean not null default false;
+alter table public.careers add column if not exists titles int not null default 0; -- Test Championships won, playing in the final
 create unique index if not exists careers_one_each on public.careers (player) where not retired;
 
 -- Passwords used to be kept with each career. Move them to the player, once.
@@ -291,13 +292,14 @@ end $$;
 -- One row per name: that player's best career. Most runs in Tests first. Those yet to make
 -- any come after, highest level first and then most runs. `runs` is at every level.
 -- `levels` is the record at each level played, highest first. With a player and a league
--- they are in, only the people in that league.
+-- they are in, only the people in that league. `p_current`: only careers still being played.
 drop function if exists public.career_board(int);
-create or replace function public.career_board(p_limit int default 10, p_player uuid default null, p_league uuid default null)
-returns table (place bigint, name text, country text, stage int, matches int, runs bigint, average numeric, best int, fifties bigint, hundreds bigint, levels json)
+drop function if exists public.career_board(int, uuid, uuid);
+create or replace function public.career_board(p_limit int default 10, p_player uuid default null, p_league uuid default null, p_current boolean default false)
+returns table (place bigint, name text, country text, stage int, matches int, runs bigint, average numeric, best int, fifties bigint, hundreds bigint, levels json, retired boolean, titles int)
 language sql stable security definer set search_path = '' as $$
   with t as (
-    select c.id, c.name, c.country, c.stage, c.matches, c.created_at,
+    select c.id, c.name, c.country, c.stage, c.matches, c.created_at, c.retired, c.titles,
       sum(e.runs) as runs,
       coalesce(sum(e.runs) filter (where i.stage = 3), 0) as tests,
       round(sum(e.runs)::numeric / nullif(count(*) filter (where e.is_out), 0), 2) as average,
@@ -306,7 +308,7 @@ language sql stable security definer set search_path = '' as $$
       count(*) filter (where e.runs >= 100) as hundreds
     from public.careers c join public.career_innings i on i.career = c.id,
       lateral (values (i.runs, i.is_out), (i.runs2, i.is_out2)) e(runs, is_out)
-    where e.runs is not null and (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
+    where e.runs is not null and not (p_current and c.retired) and (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
     group by c.id
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.tests desc, t.stage desc, t.runs desc, t.created_at
@@ -323,15 +325,15 @@ language sql stable security definer set search_path = '' as $$
       from public.career_innings i, lateral (values (i.runs, i.balls, i.is_out), (i.runs2, i.balls2, i.is_out2)) e(runs, balls, is_out)
       where i.career = o.id and e.runs is not null
       group by i.stage
-    ) l)
+    ) l), o.retired, o.titles
   from one o
   order by 1
   limit least(greatest(p_limit, 1), 100)
 $$;
 
-revoke all on function public.start_career(text, text), public.career_board(int, uuid, uuid),
+revoke all on function public.start_career(text, text), public.career_board(int, uuid, uuid, boolean),
   public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) from public;
-grant execute on function public.start_career(text, text), public.career_board(int, uuid, uuid),
+grant execute on function public.start_career(text, text), public.career_board(int, uuid, uuid, boolean),
   public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) to anon, authenticated;
 
 -- The longest six each name has hit, at any level or in a career. `stage` is set for
@@ -363,11 +365,12 @@ grant execute on function public.longest_sixes(int, uuid, uuid) to anon, authent
 
 -- Who has earned the most: match fees by level (`fee` in js/career.js) plus sponsors.
 drop function if exists public.top_earners(int);
+drop function if exists public.top_earners(int, uuid, uuid);
 create or replace function public.top_earners(p_limit int default 10, p_player uuid default null, p_league uuid default null)
-returns table (place bigint, name text, country text, stage int, matches int, earned bigint, sponsors bigint)
+returns table (place bigint, name text, country text, stage int, matches int, earned bigint, sponsors bigint, retired boolean)
 language sql stable security definer set search_path = '' as $$
   with t as (
-    select c.name, c.country, c.stage, c.matches, c.created_at,
+    select c.name, c.country, c.stage, c.matches, c.created_at, c.retired,
       sum((array[50, 250, 2000, 15000])[i.stage + 1] + i.sponsors) as earned, sum(i.sponsors) as sponsors
     from public.careers c join public.career_innings i on i.career = c.id
     where (p_league is null or lower(c.name) in (select n.name from public.league_names(p_player, p_league) n))
@@ -375,7 +378,7 @@ language sql stable security definer set search_path = '' as $$
   ), one as (
     select distinct on (lower(t.name)) t.* from t order by lower(t.name), t.earned desc, t.created_at
   )
-  select row_number() over (order by o.earned desc, o.created_at), o.name, o.country, o.stage, o.matches, o.earned, o.sponsors
+  select row_number() over (order by o.earned desc, o.created_at), o.name, o.country, o.stage, o.matches, o.earned, o.sponsors, o.retired
   from one o
   order by 1
   limit least(greatest(p_limit, 1), 100)
@@ -473,6 +476,16 @@ begin
   update public.careers set left_handed = coalesce(p_left, false) where id = p_career;
   return found;
 end $$;
+-- Test Championships: js/championship.js works them out from the log. Never more than there
+-- have been finals (one at most every 13 matches) or than the Tests won.
+create or replace function public.save_titles(p_career uuid, p_titles int) returns int
+language sql volatile security definer set search_path = '' as $$
+  update public.careers c set titles = greatest(0, least(coalesce(p_titles, 0), c.matches / 13,
+    (select count(*) from public.career_innings i where i.career = c.id and i.stage = 3 and i.won)))
+  where c.id = p_career returning titles
+$$;
+revoke all on function public.save_titles(uuid, int) from public;
+grant execute on function public.save_titles(uuid, int) to anon, authenticated;
 revoke all on function public.save_hand(uuid, boolean) from public;
 grant execute on function public.save_hand(uuid, boolean) to anon, authenticated;
 
@@ -529,16 +542,17 @@ create or replace function public.player_page(p_name text) returns json
 language sql stable security definer set search_path = '' as $$
   with who as (select lower(left(public.career_name(p_name), 16)) as name),
   mine as (
-    select c.*, (select sum(i.runs + coalesce(i.runs2, 0)) from public.career_innings i where i.career = c.id) as total
+    select c.*, (select sum(i.runs + coalesce(i.runs2, 0)) from public.career_innings i where i.career = c.id) as total,
+      (select coalesce(sum(i.runs + coalesce(i.runs2, 0)), 0) from public.career_innings i where i.career = c.id and i.stage = 3) as tests
     from public.careers c, who where lower(c.name) = who.name and c.matches > 0
-    order by c.stage desc, total desc, c.created_at limit 5
+    order by c.retired, tests desc, c.stage desc, total desc, c.created_at limit 5 -- the one being played, then as on the leaderboard
   )
   select json_build_object(
     'careers', coalesce((select json_agg(json_build_object('name', c.name, 'country', c.country, 'stage', c.stage, 'left', c.left_handed, 'retired', c.retired, 'log', (
       select json_agg(json_build_object('s', i.stage, 'r', i.runs, 'b', i.balls, 'o', i.is_out, 'f', i.fours, 'x', i.sixes, 'w', i.won, 'y', i.drawn,
         'd', i.longest, 'e', i.sponsors, 'v', i.against, 'h', i.how, 'q', i.result, 'at', i.played_at,
         't', case when i.balls2 is not null then json_build_object('r', i.runs2, 'b', i.balls2, 'o', i.is_out2, 'f', i.fours2, 'x', i.sixes2, 'h', i.how2) end) order by i.match)
-      from public.career_innings i where i.career = c.id)) order by c.stage desc, c.total desc, c.created_at) from mine c), '[]'::json),
+      from public.career_innings i where i.career = c.id)) order by c.retired, c.tests desc, c.stage desc, c.total desc, c.created_at) from mine c), '[]'::json),
     'scores', coalesce((select json_agg(b) from (
       select distinct on (s.level) s.level, s.runs, s.balls, s.fours, s.sixes, count(*) over (partition by s.level) as innings
       from public.scores s, who where lower(s.name) = who.name order by s.level, s.runs desc, s.balls) b), '[]'::json))

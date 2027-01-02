@@ -9,7 +9,7 @@
 <link rel="icon" href="img/icon.svg?v=d72641e1" type="image/svg+xml">
 <link rel="icon" href="img/icon-192.png?v=0a392fb0" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="img/icon-180.png?v=fed01bc8">
-<link rel="stylesheet" href="css/style.css?v=e5508b12">
+<link rel="stylesheet" href="css/style.css?v=294b934b">
 </head>
 <body>
 <canvas id="view" aria-label="Cricket ground, seen from behind the batter"></canvas>
@@ -114,7 +114,7 @@
 
   <section class="sheet" id="boardPage" hidden>
     <div class="head"><h2 id="boardTitle">Leaderboard</h2><button type="button" class="round" data-close aria-label="Close"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
-         <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Test runs</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+         <section class="leaders" id="menuBoard" aria-live="polite"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Test runs</button><button type="button" data-board="current" hidden>Current</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
         
     <button type="button" class="go" id="boardInvite">Invite a friend</button>
     <button type="button" class="plain" id="boardLeagues" data-go="leaguePage">Leagues</button>
@@ -266,6 +266,21 @@
   </div>
 </div>
 
+<div id="break" class="screen">
+  <div class="board small">
+    <h1 id="brkName"></h1>
+    <p id="brkWhen"></p>
+    <div class="pair">
+      <p><b id="brkTeam"></b><span id="brkSide"></span></p>
+      <p><b id="brkYou"></b><span id="brkBalls"></span></p>
+    </div>
+    <p id="brkStand"></p>
+    <div class="next"><span id="brkNext"></span><b id="brkOvers"></b></div>
+    <p id="brkNote"></p>
+    <button id="brkGo" class="go">Back out to bat</button>
+  </div>
+</div>
+
 <div id="summary" class="screen">
   <div class="board small">
     <div id="update" role="status" hidden><p id="updateNote"></p><button type="button" id="updateBtn" class="go"></button></div>
@@ -278,7 +293,7 @@
     <div class="form" id="sumForm"></div>
     <p id="sumPay"></p>
     <section class="sponsors" id="sumSponsors"></section>
-    <section class="leaders" id="sumBoard"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Test runs</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
+    <section class="leaders" id="sumBoard"><h2></h2><div class="scope" role="group" aria-label="Who is on it" hidden></div><div class="row tabs" role="group" aria-label="Leaderboard"><button type="button" data-board="career">Test runs</button><button type="button" data-board="current" hidden>Current</button><button type="button" data-board="sixes">Sixes</button><button type="button" data-board="money">Earnings</button></div><ol></ol><p class="note"></p></section>
     <button id="again" class="go">Bat again</button>
     <button id="back" class="plain">My career</button>
   </div>
@@ -301,7 +316,7 @@
 <script src="js/math.js?v=476fe4f7"></script>
 <script src="js/physics.js?v=0532b498"></script>
 <script src="js/strokes.js?v=b47f3ec1"></script>
-<script src="js/batting.js?v=27367529"></script>
+<script src="js/batting.js?v=32b47d55"></script>
 <script src="js/bowling.js?v=2d1832bb"></script>
 <script src="js/fielding.js?v=8e747721"></script>
 <script src="js/renderer.js?v=7c80df1a"></script>
@@ -309,17 +324,17 @@
 <script src="js/review.js?v=de3f7c99"></script>
 <script src="js/input.js?v=af56193b"></script>
 <script src="js/audio.js?v=db6e965b"></script>
-<script src="js/hud.js?v=99e223a4"></script>
-<script src="js/scores.js?v=5a859177"></script>
-<script src="js/players.js?v=6d5860b8"></script>
+<script src="js/hud.js?v=4b31ce2e"></script>
+<script src="js/scores.js?v=ce8d2f15"></script>
+<script src="js/players.js?v=4ff929ee"></script>
 <script src="js/update.js?v=0972067a"></script>
 <script src="js/sponsors.js?v=4a3b8437"></script>
 <script src="js/conditions.js?v=6ea61d08"></script>
-<script src="js/testmatch.js?v=42084573"></script>
-<script src="js/championship.js?v=1c68f043"></script>
+<script src="js/testmatch.js?v=049466f4"></script>
+<script src="js/championship.js?v=1f5fb0d6"></script>
 <script src="js/career.js?v=9f4006bb"></script>
 <script src="js/scorecard.js?v=385cf591"></script>
-<script src="js/player.js?v=37196b7b"></script>
-<script src="js/game.js?v=11c5b7fb"></script>
+<script src="js/player.js?v=91293dfc"></script>
+<script src="js/game.js?v=edac3de3"></script>
 </body>
 </html>

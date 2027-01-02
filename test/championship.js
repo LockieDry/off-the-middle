@@ -9,7 +9,7 @@ const check = (what, ok, m) => {
 const add = (c, res, s = 3) => c.log.push({ s, r: 30, b: 40, o: 'b', f: 3, x: 0, w: res === 'w', ...(res === 'd' && { y: true }), ...(res === 't' && { z: true }) });
 const champs = {};
 const pcts = [];
-let cycles = 0, finals = 0, shared = 0;
+let cycles = 0, finals = 0, shared = 0, cups = 0;
 const lengths = {};
 for (let k = 0; k < 90; k++) {
   const country = [...Object.keys(W.TEAMS), 'Ireland'][k % 10];
@@ -17,7 +17,7 @@ for (let k = 0; k < 90; k++) {
   add(c, 'w', 0);
   c.stage = 3;
   const rnd = CK.rng(k);
-  let sides = [], count = 0, w = 0, d = 0, t = 0;
+  let had = 0, sides = [], count = 0, w = 0, d = 0, t = 0;
   for (let i = 0; i < 50; i++) {
     const was = W.view(c);
     check('same every time', JSON.stringify(was) === JSON.stringify(W.view(JSON.parse(JSON.stringify(c)))));
@@ -47,6 +47,9 @@ for (let k = 0; k < 90; k++) {
       if (x && x.final && there) check('the final is yours to win', res === 'w' ? v.champions[0] === country : res === 'l' ? v.champions[0] !== country : v.champions.length === 2);
       check('champions were in the top two', v.champions.every((q) => v.rows.slice(0, 2).some((r) => r.team === q)));
       check('six series, three at home', !x || (sides.length === 6 && new Set(sides.map((q) => q.split(' true')[0].split(' false')[0])).size === 6 && sides.filter((q) => / true/.test(q)).length === 3), sides);
+      const won = !!(x && x.final && there && v.champions.length === 1 && v.champions[0] === country);
+      cups += won;
+      check('a title only for a final you played in and won', v.titles.length === (had = won ? had + 1 : had), [v.titles, had]);
       v.champions.forEach((q) => (champs[q] = (champs[q] || 0) + 1));
       v.rows.forEach((r) => (lengths[r.team] = [Math.min(r.m, (lengths[r.team] || [99])[0]), Math.max(r.m, (lengths[r.team] || [0, 0])[1])]));
       pcts.push(v.rows.map((r) => r.pct));
@@ -54,7 +57,7 @@ for (let k = 0; k < 90; k++) {
     }
   }
 }
-console.log(`${cycles} championships, you in ${finals} finals, ${shared} shared`);
+console.log(`${cycles} championships, you in ${finals} finals and won ${cups}, ${shared} shared`);
 console.log('Tests each:', Object.entries(lengths).map(([a, b]) => `${a} ${b.join('-')}`).join(', '));
 console.log('average percentage by place:', pcts[0].map((_, i) => Math.round(pcts.reduce((a, p) => a + p[i], 0) / pcts.length)).join(' '));
 console.log('won by:', Object.entries(champs).sort((a, b) => b[1] - a[1]).map((x) => x.join(' ')).join(', '));

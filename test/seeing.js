@@ -8,10 +8,12 @@ const ok = (x, what) => { console.log(`${x ? 'ok  ' : 'FAIL'} ${what}`); bad += 
 const L = CK.LEVELS;
 
 const at = (b, w, l = L.test) => CK.seeing(l, b, w).loose;
-ok(at(0, 0) === 1 && at(12, 12) < 0.5 && at(24, 40) === 0, 'at Test level your eye comes in over the first 24 balls');
-ok(at(0, 0, L.village) < 0.3 && at(6, 6, L.village) === 0 && at(0, 0, L.backyard) === 0, 'it hardly matters at the local club, and not at all in the backyard');
+const set = at(15, 20);
+ok(at(0, 0) === 1 && at(7, 7) < 0.7 && at(14, 14) > set && at(200, 20) === set, 'at Test level your eye comes in over the first 15 balls');
+ok(set > 0.2 && set < 0.35, `and big shots stay harder than they could be once you're set (${set})`);
+ok(at(0, 0, L.village) < 0.3 && at(4, 4, L.village) < 0.1 && at(0, 0, L.backyard) === 0, 'it hardly matters at the local club, and not at all in the backyard');
 const weary = (w) => CK.seeing(L.test, 200, w).weary;
-ok(weary(90) === 0 && weary(225) > 0 && weary(330) > weary(225) && at(200, 330) === 0, 'a long innings takes your energy, but not your eye');
+ok(weary(90) === 0 && weary(225) > 0 && weary(330) > weary(225) && at(200, 330) === set, 'a long innings takes your energy, but not your eye');
 
 // The same swing each time; only the mistake and how you are seeing it change.
 const hit = (loose, { u = 0, v = 0, tau = 0, energy = 9, dirY = 0.95, under = 1, weary = 0 } = {}) => {
@@ -46,10 +48,10 @@ const old = { balls: 100, runs: 60 };
 ok(T.work(old) === 130, 'an innings begun before this was added is counted from its balls and runs');
 ok(T.rested(200, 'Stumps') < T.rested(200, 'Tea') && T.rested(200, 'Tea') < 200, 'tea gives some back, and a night more');
 for (const [s, l] of [[2, 'state'], [3, 'test']]) ok(T.SETTLE[s] === L[l].settle, `getting set takes as long in js/testmatch.js as at ${l} level`);
-ok(T.unseen({ stage: 3, seen: 60, brk: 'Tea' }) === 16 && T.unseen({ stage: 3, seen: 60, brk: 'Stumps' }) === 8, 'tea costs you 8 balls of your eye in a Test, and a night 16');
+ok(T.unseen({ stage: 3, seen: 60, brk: 'Tea' }) === 10 && T.unseen({ stage: 3, seen: 60, brk: 'Stumps' }) === 5, 'tea costs you 5 balls of your eye in a Test, and a night 10');
 let n = 0, was = m.work;
 while (!T.over(m) && !n && m.gone < 3000) { T.add(m, 0, false, 6); if (m.brk) n = 1; }
-ok(n && m.seen < 24 && CK.seeing(L.test, T.seen(m), 0).eye < 1, 'and it does in a match');
+ok(n && m.seen < 15 && CK.seeing(L.test, T.seen(m), 0).eye < 1, 'and it does in a match');
 ok(n && m.work < was, `and energy comes back in a match (${m.brk}: ${was} to ${m.work.toFixed(0)})`);
 m.out = 'b Akers';
 if (C.rest(m, rnd)) ok(m.work === 0 && m.seen === 0 && m.balls === 0, 'fresh again in the second innings');
