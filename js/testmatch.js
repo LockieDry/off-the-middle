@@ -35,6 +35,11 @@
   T.day = (m) => Math.min(shape(m).days, Math.floor(m.gone / shape(m).day) + 1);
   T.dayDone = (m) => Math.ceil(m.gone / shape(m).day); // at a break: the day it was in
   T.kind = (m) => (m.stage === 2 ? 'State match' : 'Test match');
+  // How much a long innings has taken out of you, for CK.seeing: balls and runs both do, and
+  // a break gives some of it back. Older matches never kept count.
+  T.toil = (work, runs) => work + 1 + runs / 2;
+  T.work = (m) => m.work ?? (m.balls || 0) + (m.runs || 0) / 2;
+  T.rested = (work, brk) => work * ({ Stumps: 0.45 }[brk] || 0.8);
   T.session = (m) => ['morning', 'afternoon', 'evening'][Math.floor((3 * (Math.min(m.gone, full(m) - 1) % shape(m).day)) / shape(m).day)];
   T.lead = (m, us = true) => total(m, us) - total(m, !us);
   T.over = (m) => {
@@ -286,6 +291,7 @@
       m.wkts = i.wkts;
     }
     if (m.gone % 6) return;
+    const was = m.brk;
     // Rain: the rest of the session, or of the day, is lost.
     if (m.rain && m.rain.length && m.gone >= m.rain[0].at) {
       const { to } = m.rain.shift();
@@ -295,6 +301,7 @@
         m.brk = 'Rain stops play';
       }
     } else if (m.gone % (shape(m).day / 3) === 0) m.brk = ['Lunch', 'Tea', 'Stumps'][((3 * m.gone) / shape(m).day - 1) % 3];
+    if (m.brk !== was) m.work = T.rested(T.work(m), m.brk);
     if (!T.over(m) && declares(m)) i.dec = true;
   };
 
@@ -334,7 +341,7 @@
     const partner = i.bat && i.bat[i.in.find((k) => k !== m.slot)];
     Object.assign(m, {
       at: true, start: [m.team, m.wkts], mate: partner ? partner.n : mates[m.wkts], bowl: '', next: m.wkts + 2, brk: '',
-      runs: 0, balls: 0, fours: 0, sixes: 0, longest: 0, out: '', all: 0, over: [], strike: true, due: false,
+      runs: 0, balls: 0, fours: 0, sixes: 0, longest: 0, work: 0, out: '', all: 0, over: [], strike: true, due: false,
     });
   }
 

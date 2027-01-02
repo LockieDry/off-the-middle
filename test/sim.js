@@ -8,11 +8,15 @@
 //   PITCH=green CLOUD=1 node test/sim.js test   a kind of pitch from js/conditions.js, under cloud
 //   BALLS=8000 node test/sim.js test swing   a bigger sample
 //   LEFT=1 node test/sim.js test     a left-hander
-//   node test/sim.js test swing      one level and one intent (swing|loft|block|glance)
+//   node test/sim.js test swing      one level and one intent (swing|loft|slog|gap|block|glance|real)
+//   FRESH=1 node test/sim.js test real    `real` mixes shots, and hits over the gaps like the best players do.
+//                                    FRESH=1: eye in and tiredness don't matter
+//                                    WAIT=1: plays himself in before hitting out
+//   SWIPE=10 node test/sim.js test loft    a faster flick, as on a phone
 //   CAPTAIN=1 node test/sim.js test loft   with a captain who moves the field
 //   LEGS=1 node test/sim.js test glance   only glancing what is on the legs
 const load = (f) => require('../js/' + f);
-['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'conditions'].forEach(load);
+['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'conditions', 'testmatch'].forEach(load);
 const CK = globalThis.CK;
 const [argA, argB] = process.argv.slice(2);
 const tables = !argA || argA === 'physics';
@@ -39,7 +43,8 @@ if (tables) for (const lenZ of [-0.4, -3, -5, -6, -7, -8, -10, -11.5]) {
 // 2. A player: reads the ball with some error, then swings a straight-line flick
 // through where they think it will be, at the time they think it will arrive.
 let plan = CK.newPlan(), shots = [];
-function playBall(level, bowler, skill, rnd, intent, book, count) {
+function playBall(level, bowler, skill, rnd, intent, book, count, loose = 0, wait = false) {
+  if (intent === 'real') { const k = rnd() * (wait ? 1.9 : 1); intent = k < (wait ? 0.06 : 0.42) ? 'gap' : k < 0.8 ? 'swing' : 'block'; }
   // What the ball would have done on a good pitch, which is all anyone can read in advance.
   const real = CK.offPitch;
   let meant = null;
@@ -50,6 +55,7 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   const bat = new CK.Bat(CK.uneven(level, CK.crumble(WEAR)));
   bat.eye = [0.25, 1.78, 3.5];
   bat.rnd = rnd;
+  bat.loose = loose;
   CK.offPitch = real;
   const field = CK.setField(bowler, level, false, process.env.CAPTAIN ? plan : undefined);
   const ideal = CK.idealFoot(ball.lenZ);
@@ -72,7 +78,7 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
   let ang, spd;
   if (intent === 'block') { spd = 0.3; ang = 0; }
   else {
-    spd = 6.5;
+    spd = +process.env.SWIPE || 6.5;
     // choose a sensible flick for the ball
     const [px, py] = [at.p[0], at.p[1]];
     if (py > 0.85) ang = px > 0.3 ? -10 : 180 + 10 * rnd();
@@ -80,6 +86,14 @@ function playBall(level, bowler, skill, rnd, intent, book, count) {
     else if (px < -0.08) ang = 215;
     else ang = 90 + 20 * rnd.gauss();
     if (intent === 'loft') ang = 80;
+    if (intent === 'slog') ang = 45 + 95 * rnd();
+    if (intent === 'gap') {
+      // Over the widest gap between the men on the rope.
+      const deep = field.men.filter((m) => Math.hypot(m.x, m.z) > 45).map((m) => Math.atan2(m.x, -m.z) / CK.DEG);
+      let best = 0, room = -1;
+      for (let a = -52; a <= 52; a += 4) { const r = Math.min(40, ...deep.map((d) => Math.abs(d - a))) + 6 * rnd(); if (r > room) (room = r), (best = a); }
+      ang = Math.acos(best / 57) / CK.DEG;
+    }
     if (intent === 'glance' && !(process.env.LEGS && px > 0)) ang = -100 + 10 * rnd.gauss();
     ang *= CK.DEG;
   }
@@ -148,15 +162,23 @@ if (levels.length) for (const intent of intents) {
       const c = {};
       const kinds = {};
       const carries = [];
-      let runs = 0;
+      const early = { n: 0, six: 0, out: 0 };
+      let runs = 0, faced = 0, work = 0, most = 0, mine = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
-        const o = playBall(CK.aged(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], old), bowlers[i % 5], skills[sk], rnd, intent, book, count);
+        const o = playBall(CK.aged(finger ? CK.forTouch(CK.LEVELS[lv]) : CK.LEVELS[lv], old), bowlers[i % 5], skills[sk], rnd, intent, book, count, process.env.FRESH ? 0 : CK.seeing(CK.LEVELS[lv], faced, work).loose, !!process.env.WAIT && faced < CK.LEVELS[lv].settle);
+        faced++;
+        work = CK.TestMatch.toil(work, o.runs || 0);
+        mine += o.runs || 0;
+        most = Math.max(most, mine);
+        const gone = /bowled|lbw|caught|playedon/.test(o.r);
+        if (faced <= 12) early.n++, (early.six += o.r === 'six'), (early.out += gone);
+        if (gone) faced = work = mine = 0;
         if (process.env.CAPTAIN) {
           // The captain moves men about between overs, starting afresh every 20.
           const h = o.hit;
           shots.push(h ? { a: Math.atan2(h.out[0], -h.out[2]) / CK.DEG, runs: o.runs, out: o.r === 'caught', soft: h.commit < 0.35 } : { a: 0, runs: 0, soft: true });
-          if (i % 120 === 119) (shots = []), (plan = CK.newPlan());
+          if (intent === 'real' ? gone : i % 120 === 119) (shots = []), (plan = CK.newPlan());
           else if (i % 6 === 5) plan = CK.captain(plan, shots, CK.LEVELS[lv]);
         }
         if (book) book.push({ kind: o.kind, spin: !!CK.BOWLERS[i % 5].spin, threat: CK.threat({ out: /bowled|lbw|caught|playedon/.test(o.r), edge: o.hit && /edge|glove/.test(o.hit.kind), beaten: /missed|pad/.test(o.r), runs: o.runs }) });
@@ -175,7 +197,7 @@ if (levels.length) for (const intent of intents) {
       console.log(
         `${lv.padEnd(9)} ${sk.padEnd(8)} ${pct((kinds.middle || 0) + (kinds.ok || 0), N)}   ${pct((kinds.edge || 0) + (kinds.thick || 0), N)}  ${pct(g('missed') + g('pad'), N)}    ` +
           `${pct(outs, N)}      ${(runs / N).toFixed(2)}     ${pct(g('four'), N)}  ${(runs / Math.max(1, outs)).toFixed(0).padStart(3)}   ` +
-          `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}`
+          `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}${intent === 'real' ? `  ${((100 * g('six')) / N).toFixed(0)} sixes in 100, ${(N / Math.max(1, outs)).toFixed(0)} balls an innings, best ${most}; first two overs: ${((100 * early.six) / early.n).toFixed(0)} sixes and ${((100 * early.out) / early.n).toFixed(0)} out in 100` : ''}`
       );
       if (process.env.WEAK) console.log('          bowled: ' + Object.entries(count).sort().map(([k, n]) => `${k} ${pct(n, N)}`).join(', '));
       carries.sort((a, b) => a - b);

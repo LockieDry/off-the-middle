@@ -141,6 +141,8 @@ the pace adjusts to how you are going (`adapt()` in `js/game.js`).
 | Low not outs, which never count against you | `low()` in `js/career.js`, and `save_match` and `career_spot` in `supabase/careers.sql` |
 | Batting order: how form moves you up from No. 5 or down, and keeps you from being dropped | `order()` and `safe()` in `js/career.js`, `up` and `down` in `STAGES`, and `career_spot` in `supabase/careers.sql` |
 | Player age: matches to a year, when batting gets harder, what selectors want from older players | `YEAR`, `FADE`, `DOUBT` and `MORE` in `js/career.js` (the last two also in `supabase/careers.sql`), and `CK.aged` in `js/batting.js` |
+| Getting your eye in, and tiring: balls needed (`settle`), how much it matters (`fresh`) and the cost of a mishit in the air (`sky`) at each level | `LEVELS` and `CK.seeing` in `js/batting.js`, `T.toil` and `T.rested` in `js/testmatch.js` (check with `node test/seeing.js` and `CAPTAIN=1 FINGER=1 SWIPE=10 node test/sim.js test real`) |
+| How far sixes go | `FLAT_OUT` in `js/batting.js` (check with `SIXES=1` in `test/sim.js`) |
 | Left-handers | `toLeft` in `js/bowling.js`, `flip` in `js/renderer.js`, `face()` in `js/game.js` |
 | LBW reviews: how often the umpire is wrong, what your partner sees, ball tracking | `js/review.js` (check with `node test/review.js`), `reviews` in `js/game.js` for how many you get |
 | Getting the picture back after a phone drops the graphics | `build()` in `js/renderer.js`, `waitForPicture()` in `js/game.js` |

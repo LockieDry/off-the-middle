@@ -28,11 +28,11 @@
   // Everyone has the same bat. Lower levels are easier because the bowling is slower and
   // worse, there is longer to meet the ball, and a near miss still gets a touch.
   CK.LEVELS = {
-    backyard: { name: 'Backyard', wit: 0.1, pace: 0.46, width: 1.32, front: 1.65, back: 1.1, reach: 0.085, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1 },
-    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.32, front: 1.35, back: 1.0, reach: 0.06, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9 },
-    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.32, front: 1.1, back: 0.87, reach: 0.045, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8 },
-    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.32, front: 0.92, back: 0.76, reach: 0.032, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7 },
-    test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6 },
+    backyard: { name: 'Backyard', wit: 0.1, pace: 0.46, width: 1.32, front: 1.65, back: 1.1, reach: 0.085, lag: 0.06, hold: 0.07, catching: 0.25, move: 0.15, gentle: true, adapts: true, power: 1.6, lead: 1, settle: 1, fresh: 0, sky: 0.05 },
+    village: { name: 'Village', wit: 0.25, stray: 1.7, pace: 0.6, width: 1.32, front: 1.35, back: 1.0, reach: 0.06, lag: 0.055, hold: 0.06, catching: 0.72, move: 0.5, adapts: true, power: 1.4, lead: 0.9, settle: 6, fresh: 0.25, sky: 0.06 },
+    club: { name: 'Club', wit: 0.45, stray: 1.45, pace: 0.74, width: 1.32, front: 1.1, back: 0.87, reach: 0.045, lag: 0.05, hold: 0.055, catching: 0.85, move: 0.75, power: 1.3, lead: 0.8, settle: 12, fresh: 0.5, sky: 0.08 },
+    state: { name: 'First-class', wit: 0.6, stray: 1.2, pace: 0.88, width: 1.32, front: 0.92, back: 0.76, reach: 0.032, lag: 0.045, hold: 0.05, catching: 0.95, move: 0.95, power: 1.2, lead: 0.7, settle: 18, fresh: 0.8, sky: 0.09 },
+    test: { name: 'Test', wit: 0.75, stray: 1, pace: 1, width: 1.32, front: 0.85, back: 0.7, reach: 0.022, lag: 0.04, hold: 0.045, catching: 1, move: 1, power: 1.15, lead: 0.6, settle: 24, fresh: 1, sky: 0.1 },
   };
 
   // On a worn pitch (`late` from CK.crumble) the ball stops and bounces unevenly, so a shot
@@ -56,11 +56,22 @@
     reach: l.reach * (1 - 0.6 * w), lag: l.lag * (1 - 0.3 * w), hold: l.hold * (1 - 0.3 * w), power: 1 + (l.power - 1) * (1 - 0.8 * w),
   });
 
+  // How you are seeing it. You get your eye in over about `settle` balls, whatever you do with
+  // them, and tire in a long innings (`work` from CK.TestMatch.toil). `loose` is how much more likely
+  // that makes a big shot to go wrong: `fresh` is how much it matters at each level.
+  // Blocks and pushes don't change. Check with intent `real` in test/sim.js.
+  CK.seeing = function (l, balls, work) {
+    const eye = clamp(balls / l.settle, 0, 1);
+    const tired = smooth(90, 330, work);
+    return { eye, tired, loose: Math.max((1 - eye) ** 1.3, 0.7 * tired) * l.fresh };
+  };
+
   const HALF_W = 0.054;
   const TOE = 0.17; // sweet spot to toe
   const SHOULDER = 0.4; // sweet spot to where the blade ends
   const HANDS = 0.56; // sweet spot to the hands
   const TURN = 0.05; // s to see whether a bat coming down is a glance or a backswing
+  const FLAT_OUT = 38.5; // m/s off the bat, for a ball in the air
   const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge
 
   class Bat {
@@ -74,6 +85,7 @@
       this.foot = 0; // -1 back foot .. +1 front foot
       this.footTarget = 0;
       this.side = 0; // shuffle across the crease, metres
+      this.loose = 0; // from CK.seeing
       this.eye = [0.25, 1.78, 3.5]; // where the player is looking from
       this.reset();
     }
@@ -387,9 +399,17 @@
       return this.contact(b);
     }
 
+    // A big shot before your eye is in, or when you're tired, isn't where you meant it. Going
+    // over the top is worst.
+    wild(c) {
+      const big = smooth(3.2, 6, c.energy) * (0.05 + 0.95 * Math.max(0, c.dirY) * (c.under ?? 1)) * this.loose;
+      return big ? { ...c, u: c.u * (1 + 0.5 * big), v: c.v * (1 + 0.5 * big), tau: clamp(c.tau * (1 + 0.5 * big), -1, 1), big } : c;
+    }
+
     // Turn a contact into the ball's velocity off the bat.
     contact(c) {
       const rnd = this.rnd || Math.random;
+      c = this.wild(c);
       // Help for a gentle flick; a full swing gets nothing extra.
       const energy = Math.max(c.energy, Math.min(5, c.energy * this.level.power));
       const commit = smooth(0.9, 3.2, energy);
@@ -459,6 +479,17 @@
         out[0] = Math.sin(a) * Math.cos(up) * pace;
         out[1] = Math.sin(up) * pace;
         out[2] = -Math.cos(a) * Math.cos(up) * pace;
+      }
+
+      // In the air, only a clean one goes the distance. The rest hang, for the men in the deep.
+      const high = glove || leading ? 0 : (1 - glance) * commit * smooth(14, 26, Math.asin(clamp(out[1] / Math.max(1, V.len(out)), -1, 1)) / DEG);
+      if (high) {
+        const v = V.len(out);
+        const off = clamp(0.9 * across * across + 0.5 * (c.v / 0.2) ** 2 + 0.8 * c.tau * c.tau, 0, 1.2);
+        // However hard you swing, there is only so much in it.
+        const most = v > FLAT_OUT ? FLAT_OUT + (v - FLAT_OUT) * 0.5 : v;
+        const k = lerp(1, (most / v) * (1 - this.level.sky * off) * (1 - 0.12 * (c.big || 0)), high);
+        for (const i of [0, 1, 2]) out[i] *= k;
       }
 
       const ax = Math.abs(across);

@@ -332,16 +332,20 @@ grant execute on function public.start_career(text, text), public.career_board(i
   public.save_match(uuid, int, int, int, boolean, int, int, boolean, numeric, int, boolean, int, int, boolean, int, int) to anon, authenticated;
 
 -- The longest six each name has hit, at any level or in a career. `stage` is set for
--- careers, `level` for high score innings.
+-- careers, `level` for high score innings. Started afresh when sixes stopped going so far
+-- (`FLAT_OUT` in js/batting.js). Nobody can hit one past 105 m now, so further than that is
+-- from a copy of the game that hasn't updated. Older sixes stay in each player's own record.
 drop function if exists public.longest_sixes(int);
 create or replace function public.longest_sixes(p_limit int default 10, p_player uuid default null, p_league uuid default null)
 returns table (place bigint, name text, metres numeric, level text, stage int)
 language sql stable security definer set search_path = '' as $$
   with hits as (
-    select s.name, s.longest as metres, s.level, null::int as stage, s.created_at from public.scores s where s.longest is not null
+    select s.name, s.longest as metres, s.level, null::int as stage, s.created_at from public.scores s
+    where s.longest <= 105 and s.created_at >= '2027-01-02 03:50:00+00'
     union all
     select c.name, i.longest, null, i.stage, c.created_at
-    from public.career_innings i join public.careers c on c.id = i.career where i.longest is not null
+    from public.career_innings i join public.careers c on c.id = i.career
+    where i.longest <= 105 and i.played_at >= '2027-01-02 03:50:00+00'
   ), one as (
     select distinct on (lower(h.name)) h.* from hits h where (p_league is null or lower(h.name) in (select n.name from public.league_names(p_player, p_league) n))
     order by lower(h.name), h.metres desc, h.created_at

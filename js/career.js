@@ -51,6 +51,11 @@
   C.age = (c) => C.ageAfter(c.log.length);
   // How far past your best you are: 0 up to FADE, 1 ten years later.
   C.fade = (c) => clamp((C.age(c) - FADE) / 10, 0, 1.2);
+  // In words, for the player: it is age, not them. Nothing while you're in your prime.
+  C.slowing = function (c, when = `at ${C.age(c)}`) {
+    const w = C.fade(c);
+    return w ? `The ball seems ${w < 0.35 ? 'a little quicker' : w < 0.75 ? 'quicker' : 'much quicker'} ${when}` : '';
+  };
   // What the selectors want from five innings, at your age, and to be picked for the next level.
   const extra = (matches) => MORE * Math.max(0, C.ageAfter(matches) - DOUBT + 1);
   C.want = function (c) {
@@ -226,6 +231,7 @@
   }
 
   C.ball = function (m, runs, how, four, six, metres) {
+    m.work = CK.TestMatch.toil(CK.TestMatch.work(m), runs);
     m.balls++;
     m.runs += runs;
     m.fours += four ? 1 : 0;

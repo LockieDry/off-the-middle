@@ -33,6 +33,16 @@
       $('lines').innerHTML = lines.map(([a, b, on]) => `<div class="line${on ? ' on' : ''}"><span>${a}</span><b>${b}</b></div>`).join('');
     }
 
+    // Whether you have your eye in, from CK.seeing. Fills as you get it, drops as you tire.
+    eye(s) {
+      $('eye').hidden = !s;
+      if (!s) return;
+      const tired = s.tired > 0.2;
+      $('eye').className = s.eye < 1 ? 'new' : tired ? 'tired' : 'set';
+      $('eyeSays').textContent = s.eye < 1 ? 'Getting your eye in' : tired ? 'Tiring' : 'Set';
+      $('eyeBar').style.width = `${Math.round(100 * (s.eye < 1 ? 0.06 + 0.94 * s.eye : 1 - 0.75 * s.tired))}%`;
+    }
+
     over(balls) {
       $('over').innerHTML = balls.map((b) => `<i class="${b === 'W' ? 'w' : b === '4' || b === '6' ? 'f' : ''}">${b}</i>`).join('');
     }

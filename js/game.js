@@ -114,6 +114,12 @@
       return this.inCareer && this.career ? CK.aged(mine, CK.Career.fade(this.career)) : mine;
     }
 
+    // How well you're seeing it. In the nets you've had plenty of throwdowns.
+    get seeing() {
+      const m = this.inCareer && this.match;
+      return m ? CK.seeing(this.level, m.balls, CK.TestMatch.work(m)) : { eye: 1, tired: 0, loose: 0 };
+    }
+
     // Stand right- or left-handed, as in your career, in the nets too.
     face() {
       const left = !!(this.career && this.career.left);
@@ -612,6 +618,8 @@
       const spot = up && CK.Conditions.venue(c, up);
       const live = c.live && c.live.inns && c.live;
       $('cSide').textContent = `${c.name}, age ${C.age(c)}`;
+      $('cAge').hidden = c.done || !C.slowing(c);
+      $('cAge').textContent = `${C.slowing(c)}, so batting is harder. It's your age, not your form.`;
       $('cTitle').textContent = c.done ? 'A career to look back on' : live ? `${live.stage === 3 ? c.country : T.kind(live)} v ${live.against}` : up ? `${c.country} v ${up.against}` : `${C.STAGES[c.stage].name} cricket`;
       $('cLive').textContent = c.done ? 'Nobody is picking you any more, so your playing days are over. Your record stays on the leaderboard. To start again, retire under Account in the menu.' : live ? `Day ${T.day(live)}. ${T.stand(live)}. ${CK.Conditions.about(live, T.day(live))}` : up ? `${CK.Championship.about(up, spot.ground)}. ${CK.Conditions.PITCH[spot.pitch].name}. ${CK.Conditions.PITCH[spot.pitch].tip}` : '';
       $('wtcFold').hidden = !tests;
@@ -830,7 +838,7 @@
       else if (spot !== from && !c.done) news.append(`${news.textContent ? ' ' : ''}${spot > from ? `You slip down the order to No. ${spot}.` : spot === 2 ? 'You\'ve been moved up to open the batting!' : `You've been moved up to No. ${spot}.`}`);
       if (!move && spot < from) news.className = 'up';
       const age = C.age(c);
-      if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${age === C.FADE + 1 ? ' The ball is starting to seem a little quicker.' : age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
+      if (age > was && !c.done) news.append(`${news.textContent ? ' ' : ''}You turn ${age}.${C.slowing(c) ? ` ${C.slowing(c, 'now')}, and your hands are slower. That's age, not form.` : ''}${age === C.DOUBT ? ' From now on the selectors want more runs from you each year.' : ''}`);
       $('sumWtc').hidden = true;
       if (m.inns && m.stage === 3) this.showWtc($('sumWtc'), CK.Championship.view(c));
       this.showForm($('sumForm'));
@@ -1128,6 +1136,7 @@
       this.hud.over([]);
       this.pickBowler();
       this.setField(this.spread);
+      if (this.inCareer && !this.match.balls && CK.Career.slowing(this.career)) this.news = CK.Career.slowing(this.career);
       this.nextBall(2);
       this.refresh();
       if (this.inCareer) {
@@ -1315,6 +1324,7 @@
       this.ball.kph = Math.round(this.ball.kph / (this.level.haste || 1));
       this.ball.start = this.gt;
       this.bat.level = CK.uneven(this.level, CK.crumble(this.worn()));
+      this.bat.loose = this.seeing.loose;
       this.bat.done = false;
       this.bat.best = null;
       this.bat.watch(this.ball, this.gt);
@@ -1834,6 +1844,7 @@
     }
 
     refresh() {
+      this.hud.eye(this.inCareer && this.match && this.level.fresh ? this.seeing : null);
       if (this.opts.mode === 'nets') {
         const n = this.nets;
         const pct = n.swings ? Math.round((100 * n.middled) / n.swings) + '%' : '–';
@@ -1884,11 +1895,11 @@
         card.verdict = h.kind === 'glove' ? 'Off the glove' : h.leading ? 'Leading edge' : h.kind === 'edge' ? `Thin ${this.edgeName(h)}` : h.kind === 'thick' ? `Thick ${this.edgeName(h)}` : h.commit < 0.35 ? 'Solid in defence' : h.middle > 0.72 ? 'Out of the middle' : h.v > 0.09 ? 'Off the toe' : h.v < -0.16 ? 'High on the bat' : 'Good contact';
         card.shot = CK.shotName(h);
       } else card.verdict = t.swung ? 'Missed' : 'No contact';
-      if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? 'Start the swing sooner' : 'Let it come to you';
+      if (t.swung && Math.abs(t.ms) > 30 && (!h || h.kind === 'edge' || h.kind === 'thick')) card.tip = t.ms > 0 ? `Start the swing sooner${this.inCareer && CK.Career.fade(this.career) > 0.15 ? `: you're ${CK.Career.age(this.career)} now` : ''}` : 'Let it come to you';
       else if (!h && t.swung) card.tip = Math.abs(c.u) > Math.abs(c.v) ? (c.u > 0 ? 'Ball was outside your swing' : 'Ball was inside your swing') : 'Swing passed at the wrong height';
       else if (h && !this.autoFeet && Math.abs(bat.foot - this.ideal) > 1.1) card.tip = this.ideal > 0 ? 'Get forward to that length' : 'Get back to that length';
       else if (h && h.glance > 0.5 && (h.leading || h.middle < 0.6)) card.tip = h.leading ? 'Glance the ones on your legs' : 'Get right behind the line to glance it';
-      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = 'You got under it, so it went up';
+      else if (h && h.commit > 0.5 && h.dirY > 0.4 && h.under > 0.5 && !(this.res && this.res.type === 'six')) card.tip = h.big > 0.3 && h.middle < 0.9 ? (this.seeing.eye < 1 ? 'Get your eye in before the big shots' : 'Tired: keep it along the ground') : 'You got under it, so it went up';
       this.hud.card(card);
     }
 

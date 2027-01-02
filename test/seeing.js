@@ -1,0 +1,45 @@
+// Getting your eye in and tiring: node test/seeing.js
+['math', 'physics', 'strokes', 'batting', 'bowling', 'fielding', 'sponsors', 'conditions', 'testmatch', 'championship', 'career'].forEach((f) => require('../js/' + f));
+const CK = globalThis.CK;
+const T = CK.TestMatch;
+const C = CK.Career;
+let bad = 0;
+const ok = (x, what) => { console.log(`${x ? 'ok  ' : 'FAIL'} ${what}`); bad += x ? 0 : 1; };
+const L = CK.LEVELS;
+
+const at = (b, w, l = L.test) => CK.seeing(l, b, w).loose;
+ok(at(0, 0) === 1 && at(12, 12) < 0.5 && at(24, 40) === 0, 'at Test level your eye comes in over the first 24 balls');
+ok(at(0, 0, L.village) < 0.3 && at(6, 6, L.village) === 0 && at(0, 0, L.backyard) === 0, 'it hardly matters at the local club, and not at all in the backyard');
+ok(at(60, 90) === 0 && at(150, 225) > 0 && at(200, 330) > at(150, 225) && at(900, 2000) < 0.8, 'a long innings tires you, but never as much as having just come in');
+
+// The same swing each time; only the mistake and how you are seeing it change.
+const hit = (loose, { u = 0, v = 0, tau = 0, energy = 9, dirY = 0.95, under = 1 } = {}) => {
+  const b = new CK.Bat(L.test);
+  b.rnd = () => 0.5;
+  b.loose = loose;
+  const o = b.contact({ u: u * b.hw, v, tau, theta: 0, energy, dirX: 0.25 * Math.sign(dirY), dirY, under, x: 0.1, y: 0.4, p: [0.1, 0.4, -0.35], vel: [0, 1, 28], stroke: { cross: 0, glance: 0, loft: 1 } });
+  return { m: CK.carry(o.p, o.out), a: Math.atan2(o.out[0], -o.out[2]) / CK.DEG, out: o.out };
+};
+ok(hit(0).m > 76 && hit(1, { energy: 30 }).m < 100 && hit(0, { energy: 30 }).m < 105, `a clean hit still goes for six (${hit(0).m.toFixed(0)} m), and the hardest there is goes ${hit(0, { energy: 30 }).m.toFixed(0)} m`);
+ok(hit(0, { u: 0.6 }).m < hit(0).m - 8 && hit(1, { u: 0.6 }).m < hit(0, { u: 0.6 }).m - 8, 'a slight mistake loses distance, and more so when you have just come in');
+ok(hit(1, { tau: 0.4 }).a > hit(0, { tau: 0.4 }).a + 2 && hit(1, { tau: -0.4 }).a < hit(0, { tau: -0.4 }).a - 2, 'and it goes further off the line you meant, either way');
+const same = (o) => JSON.stringify(hit(0, o).out) === JSON.stringify(hit(1, o).out);
+ok(same({ energy: 0.4, u: 0.5 }) && same({ energy: 2.5, u: 0.5, under: 0 }), 'blocks and pushes are the same from the first ball');
+
+// In a match: it lasts through a saved game, starts again for a new innings, and a break helps.
+const rnd = CK.rng(5);
+const c = { stage: 3, name: 'Test', country: 'Australia', log: [], order: 5 };
+const m = C.open(c, rnd);
+ok(T.work(m) === 0, 'you go in fresh');
+for (let i = 0; i < 42; i++) C.ball(m, 1, '', false, false, 0);
+ok(JSON.parse(JSON.stringify(m)).work === 63, '42 balls and 42 runs is counted, and saved with the match');
+const old = { balls: 100, runs: 60 };
+ok(T.work(old) === 130, 'an innings begun before this was added is counted from its balls and runs');
+ok(T.rested(200, 'Stumps') < T.rested(200, 'Tea') && T.rested(200, 'Tea') < 200, 'tea gives some back, and a night more');
+let n = 0, was = m.work;
+while (!T.over(m) && !n && m.gone < 3000) { T.add(m, 0, false, 6); if (m.brk) n = 1; }
+ok(n && m.work < was, `and it does in a match (${m.brk}: ${was} to ${m.work.toFixed(0)})`);
+m.out = 'b Akers';
+if (C.rest(m, rnd)) ok(m.work === 0 && m.balls === 0, 'fresh again in the second innings');
+else console.log('     (no second innings in this one)');
+process.exit(bad ? 1 : 0);

@@ -29,6 +29,12 @@ body:not(.touch) .finger, .touch .mouse { display: none !important; }
 .tile { flex: 1; text-align: center; }
 .tile b { display: block; background: #0a1711; border-radius: 3px; padding: 3px 10px 1px; font-size: 30px; line-height: 1.12; font-weight: 600; font-variant-numeric: tabular-nums; }
 .tile span { font-size: 13px; color: var(--dim); }
+#eye { display: flex; align-items: center; gap: 8px; margin-top: 7px; font-size: 13px; line-height: 1.2; color: var(--dim); white-space: nowrap; }
+#eye[hidden] { display: none; }
+#eye div { flex: 1; min-width: 44px; height: 6px; border-radius: 3px; background: #0a1711; overflow: hidden; }
+#eye i { display: block; height: 100%; border-radius: 3px; background: var(--willow); transition: width .4s; }
+#eye.set i { background: #7fc3a0; }
+#eye.tired i { background: #d8493c; }
 #lines { margin-top: 6px; }
 .line { display: flex; justify-content: space-between; gap: 16px; font-size: 15px; color: var(--dim); }
 .line b { font-weight: 400; font-variant-numeric: tabular-nums; }
@@ -139,7 +145,8 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #loginForm .go { margin-top: 12px; }
 /* An iPhone zooms in on any field with text under 16px. */
 #lName, #cCountry, #lPass, #newPass, #delPass, #leaguePage input { width: 210px; font: inherit; font-size: 16px; color: var(--cream); background: #0a1711; border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; padding: 7px 10px; }
-#cSide { margin: 0; color: var(--dim); font-size: 15px; }
+#cSide, #cAge { margin: 0; color: var(--dim); font-size: 15px; }
+#cAge { margin-bottom: 6px; line-height: 1.35; }
 #cTitle { margin: 1px 0 0; font-size: 30px; line-height: 1.1; color: var(--cream); }
 #cLive { margin: 6px 0 0; line-height: 1.35; color: var(--willow); }
 #cLive:empty, .form:empty { display: none; }
@@ -392,6 +399,7 @@ body.lost { background: var(--board); }
   .touch .tile span { font-size: 12px; line-height: 1.2; }
   .touch .line { font-size: 13px; }
   .touch #lines { margin-top: 3px; }
+  .touch #eye { margin-top: 3px; font-size: 12px; }
   .touch .line:not(.on) { display: none; }
   .touch #over { margin-top: 4px; min-height: 0; gap: 4px; }
   .touch #over i { width: 19px; height: 19px; line-height: 19px; font-size: 12px; }
