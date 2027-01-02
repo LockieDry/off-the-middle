@@ -905,6 +905,11 @@
       });
       box.classList.toggle('inLeague', !!league);
       box.querySelector('h2').textContent = sixes ? 'Longest six' : rich ? 'Most earned in a career' : now ? 'Test runs in the career they\'re playing now' : 'Most Test runs in a career';
+      // In a league, a heading over the number that decides the order.
+      const over = box.querySelector('.key');
+      over.hidden = !league;
+      over.firstElementChild.textContent = now ? 'Playing now' : career ? 'Best career' : 'Best ever';
+      over.lastElementChild.textContent = sixes ? 'Longest six' : rich ? 'Earned' : 'Test runs';
       const list = box.querySelector('ol');
       const note = box.querySelector('.note');
       list.replaceChildren();
@@ -936,8 +941,8 @@
         // In a league, the figures that sum up a Test career. The rest is on the player's page.
         const figures = (r) => {
           const t = (r.levels || []).find((l) => l.stage === 3);
-          const all = [[count(r.runs), 'runs overall']];
-          if (t) all.unshift([t.average === null ? '–' : (+t.average).toFixed(1), 'Test average'], [`${t.best}${t.best_not_out ? '*' : ''}`, 'Test best'], [t.hundreds, 'Test 100s']);
+          const all = [[count(r.runs), 'Overall runs']];
+          if (t) all.unshift([t.average === null ? '–' : (+t.average).toFixed(1), 'Test ave'], [`${t.best}${t.best_not_out ? '*' : ''}`, 'Test best'], [t.hundreds, 'Test 100s']);
           return make('span', 'off', ...all.map(([n, what]) => make('span', 'fig', make('b', '', n), ` ${what}`)));
         };
         list.classList.toggle('slim', !league); // no figures for people you may not know
@@ -947,7 +952,7 @@
           const where = sixes && r.level ? CK.LEVELS[r.level].name : level(r);
           const facts = CK.pills(career && CK.cupPill(r.titles), league && !(career && r.stage === 3 && !r.retired) && where);
           li.append(make('span', 'at', r.place), make('span', 'who', name(r), facts));
-          li.append(make('span', 'runs', total, ...(career && league ? [make('small', '', 'Test runs')] : [])));
+          li.append(make('span', 'runs', total));
           if (!league) li.append(make('span', 'off', ...(career ? overall(r) : [CK.pills(where)])));
           else if (career) li.append(figures(r));
           const bio = document.createElement('button');

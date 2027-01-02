@@ -160,14 +160,26 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .leaders li.me .at, .leaders li.me .off { color: inherit; }
 .leaders .note:empty { display: none; }
 /* A league: a few figures under each name, and what the big number is. */
-.inLeague ol li { padding: 10px 8px; gap: 8px 6px; }
+.leaders .key { display: flex; justify-content: space-between; margin: 0; padding: 4px 30px 6px 38px; font-size: 14px; color: var(--dim); }
+.leaders .key[hidden] { display: none; }
+.leaders .key b { font-weight: 600; color: var(--willow); }
+.leaders .key b::after { content: " ▾"; }
+.inLeague .tabs { flex-wrap: nowrap; }
+.inLeague .tabs button { flex: 1 1 auto; padding-left: 4px; padding-right: 4px; white-space: nowrap; }
+.inLeague ol li { padding: 9px 8px; gap: 5px 6px; }
 .inLeague .who b { font-size: 17px; font-weight: 600; }
-.inLeague .runs { font-size: 21px; line-height: 1.1; }
-.inLeague .runs small { display: block; font-size: 13px; font-weight: 400; color: var(--dim); }
-.inLeague .off { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1.2fr; gap: 6px; grid-column: 2 / -1; }
-.inLeague .fig { line-height: 1.25; font-size: 13px; }
-.inLeague .fig b { display: block; font-size: 16px; font-weight: 600; color: var(--cream); }
-.inLeague .me .fig b, .inLeague .me small { color: inherit; }
+.inLeague .runs { font-size: 24px; line-height: 1.1; color: var(--willow); }
+.inLeague .me .runs { color: inherit; }
+.inLeague .off { display: grid; grid-template-columns: repeat(3, 1fr) auto; gap: 6px; grid-column: 2 / 4; }
+.inLeague .fig:last-child { grid-column: 4; text-align: right; }
+.inLeague .fig { line-height: 1.25; font-size: 12px; white-space: nowrap; }
+.inLeague .fig b { display: block; font-size: 15px; font-weight: 600; color: var(--cream); }
+.inLeague .me .fig b { color: inherit; }
+@media (max-width: 385px) { /* a trophy and a level beside a name */
+  .inLeague .who:has(.pill), .inLeague .who .pills { gap: 4px; }
+  .inLeague .who .pill { padding: 0 6px; font-size: 12px; }
+  .inLeague .runs { font-size: 22px; }
+}
 /* Overall: records by anyone, one line each, with the top three picked out. */
 .leaders .slim li:nth-child(-n+3) .at { width: 24px; line-height: 24px; border-radius: 50%; text-align: center; font-weight: 600; color: var(--board); background: #d8b04a; }
 .leaders .slim li:nth-child(2) .at { background: #c3c9c6; }
@@ -220,11 +232,8 @@ li kbd:not(:first-child) { margin-left: 4px; }
 .sheet .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
 .sheet .head h2 { margin: 0; min-width: 0; font-size: 26px; line-height: 1.15; color: var(--cream); overflow-wrap: anywhere; }
 .sheet .sponsors { margin: 0; }
-.sheet .sponsors h2, .sheet .leaders:not(.inLeague) h2 { display: none; }
+.sheet .sponsors h2, .sheet .leaders h2 { display: none; }
 .sheet .leaders { display: flex; flex-direction: column; }
-.sheet .leaders h2 { order: 1; margin: 0 0 8px; font-size: 15px; font-weight: 400; color: var(--dim); }
-.sheet .leaders ol { order: 2; }
-.sheet .leaders .note { order: 3; }
 #homeNew h2 { margin: 0; font-size: 26px; line-height: 1.15; color: var(--cream); }
 #invite:not([hidden]) ~ #homeNew { display: none; }
 .side { display: flex; gap: 8px; margin-top: 8px; }
@@ -275,10 +284,10 @@ li kbd:not(:first-child) { margin-left: 4px; }
 #leaguePage form:not(#loginForm) { display: flex; gap: 8px; margin: 0 0 10px; }
 #leaguePage #loginForm { padding-bottom: 14px; }
 #leaguePage form:not(#loginForm) input { flex: 1; width: 0; min-width: 0; font-size: 16px; }
-.scope { display: flex; gap: 5px; margin: 0 0 6px; overflow-x: auto; }
-.scope button { flex: none; font-size: 15px; background: none; border-color: transparent; border-bottom: 2px solid transparent; border-radius: 0; color: var(--dim); }
-.scope button.on { color: var(--willow); border-bottom-color: var(--willow); font-weight: 600; }
-.scope .overall { position: sticky; right: 0; margin-left: auto; color: var(--cream); background: var(--board-2); border: 1px solid rgba(240, 233, 210, .3); border-radius: 4px; }
+.scope { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.scope button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--willow); background: var(--board-2); border: 1px solid var(--willow); }
+.scope button.on { color: var(--board); background: var(--willow); }
+.scope .overall { margin-left: auto; color: var(--cream); background: var(--board-2); border-color: rgba(240, 233, 210, .3); font-weight: 400; }
 .scope .overall.on { color: var(--board); background: var(--cream); border-color: var(--cream); }
 .sponsors { margin: 14px 0; font-size: 15px; }
 .sponsors[hidden] { display: none; }
