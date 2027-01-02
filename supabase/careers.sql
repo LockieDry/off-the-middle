@@ -30,6 +30,7 @@ create table if not exists public.career_innings (
   primary key (career, match)
 );
 alter table public.career_innings add column if not exists longest numeric(4, 1); -- the longest six, in metres
+alter table public.career_innings add column if not exists played_at timestamptz; -- null for those from before this was kept
 alter table public.career_innings add column if not exists sponsors int not null default 0; -- what sponsors paid, in dollars
 -- Tests and State matches are two innings and can be drawn. The second innings is empty if there wasn't one.
 alter table public.career_innings add column if not exists drawn boolean not null default false;
@@ -489,7 +490,6 @@ alter table public.career_innings add column if not exists against text;
 alter table public.career_innings add column if not exists how text;
 alter table public.career_innings add column if not exists how2 text;
 alter table public.career_innings add column if not exists result text;
-alter table public.career_innings add column if not exists played_at timestamptz;
 alter table public.career_innings alter column played_at set default now();
 
 -- Plain words only, or nothing.
