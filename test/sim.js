@@ -162,7 +162,7 @@ if (levels.length) for (const intent of intents) {
       const c = {};
       const kinds = {};
       const carries = [];
-      const early = { n: 0, six: 0, out: 0 };
+      const early = { n: 0, miss: 0, six: 0, out: 0 };
       let runs = 0, faced = 0, work = 0, most = 0, mine = 0;
       const speeds = [], who = {};
       for (let i = 0; i < N; i++) {
@@ -172,7 +172,7 @@ if (levels.length) for (const intent of intents) {
         mine += o.runs || 0;
         most = Math.max(most, mine);
         const gone = /bowled|lbw|caught|playedon/.test(o.r);
-        if (faced <= 12) early.n++, (early.six += o.r === 'six'), (early.out += gone);
+        if (faced <= 12) early.n++, (early.miss += !o.hit || /edge|thick|glove/.test(o.hit.kind) ? 1 : 0), (early.six += o.r === 'six'), (early.out += gone);
         if (gone) faced = work = mine = 0;
         if (process.env.CAPTAIN) {
           // The captain moves men about between overs, starting afresh every 20.
@@ -197,7 +197,7 @@ if (levels.length) for (const intent of intents) {
       console.log(
         `${lv.padEnd(9)} ${sk.padEnd(8)} ${pct((kinds.middle || 0) + (kinds.ok || 0), N)}   ${pct((kinds.edge || 0) + (kinds.thick || 0), N)}  ${pct(g('missed') + g('pad'), N)}    ` +
           `${pct(outs, N)}      ${(runs / N).toFixed(2)}     ${pct(g('four'), N)}  ${(runs / Math.max(1, outs)).toFixed(0).padStart(3)}   ` +
-          `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}${intent === 'real' ? `  ${((100 * g('six')) / N).toFixed(0)} sixes in 100, ${(N / Math.max(1, outs)).toFixed(0)} balls an innings, best ${most}; first two overs: ${((100 * early.six) / early.n).toFixed(0)} sixes and ${((100 * early.out) / early.n).toFixed(0)} out in 100` : ''}`
+          `b${g('bowled')} lbw${g('lbw')} c${g('caught')} on${g('playedon')} six${g('six')}${intent === 'real' ? `  ${((100 * g('six')) / N).toFixed(0)} sixes in 100, ${(N / Math.max(1, outs)).toFixed(0)} balls an innings, best ${most}; first two overs: ${((100 * early.six) / early.n).toFixed(0)} sixes and ${((100 * early.out) / early.n).toFixed(0)} out in 100, ${((100 * early.miss) / early.n).toFixed(0)} missed or edged` : ''}`
       );
       if (process.env.WEAK) console.log('          bowled: ' + Object.entries(count).sort().map(([k, n]) => `${k} ${pct(n, N)}`).join(', '));
       carries.sort((a, b) => a - b);

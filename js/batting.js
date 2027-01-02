@@ -58,8 +58,8 @@
 
   // How you are seeing it. You get your eye in over about `settle` balls, whatever you do with
   // them, and tire in a long innings (`work` from CK.TestMatch.toil). `loose` is how much more likely
-  // that makes a big shot to go wrong: `fresh` is how much it matters at each level.
-  // Blocks and pushes don't change. Check with intent `real` in test/sim.js.
+  // that makes a big shot to go wrong, and `SHARP` how much harder a real swing is to time:
+  // `fresh` is how much it matters at each level. Blocks and pushes don't change. Check with intent `real` in test/sim.js.
   CK.seeing = function (l, balls, work) {
     const eye = clamp(balls / l.settle, 0, 1);
     const tired = smooth(90, 330, work);
@@ -71,6 +71,8 @@
   const SHOULDER = 0.4; // sweet spot to where the blade ends
   const HANDS = 0.56; // sweet spot to the hands
   const TURN = 0.05; // s to see whether a bat coming down is a glance or a backswing
+  const HANG = 4; // how much more distance a mistimed one loses then
+  const SHARP = 0.55; // how much of the time to hit it goes, first ball
   const FLAT_OUT = 38.5; // m/s off the bat, for a ball in the air
   const CROSS = 1.45; // a level bat covers a ball whose bounce is hard to judge
 
@@ -303,11 +305,19 @@
       return !this.done && this.best && this.best.hit ? this.best : null;
     }
 
+    // Before your eye is in, or when you're tired, there is less time to meet the ball with a
+    // real swing and near misses miss. Blocks and pushes have all the time they ever had.
+    get window() {
+      const L = this.level;
+      const k = 1 - SHARP * this.loose * smooth(2.5, 5.5, this.energy);
+      return k === 1 ? L : { ...L, front: L.front * k, back: L.back * k, lag: L.lag * k, lead: L.lead * k, reach: L.reach * k };
+    }
+
     // Call every physics step while the ball is live. Finds the moment the bat
     // passes closest to the ball while it is within reach, and plays from there.
     track(ball, t) {
       if (this.done) return null;
-      const L = this.level;
+      const L = this.window;
       const seen = this.inView(ball.p);
       this.recent.push([t, seen]);
       while (this.recent[0][0] < t - L.lag) this.recent.shift();
@@ -488,7 +498,7 @@
         const off = clamp(0.9 * across * across + 0.5 * (c.v / 0.2) ** 2 + 0.8 * c.tau * c.tau, 0, 1.2);
         // However hard you swing, there is only so much in it.
         const most = v > FLAT_OUT ? FLAT_OUT + (v - FLAT_OUT) * 0.5 : v;
-        const k = lerp(1, (most / v) * (1 - this.level.sky * off) * (1 - 0.12 * (c.big || 0)), high);
+        const k = lerp(1, (most / v) * (1 - this.level.sky * (1 + HANG * (c.big || 0)) * off) * (1 - 0.12 * (c.big || 0)), high);
         for (const i of [0, 1, 2]) out[i] *= k;
       }
 

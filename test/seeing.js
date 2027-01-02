@@ -26,6 +26,12 @@ ok(hit(1, { tau: 0.4 }).a > hit(0, { tau: 0.4 }).a + 2 && hit(1, { tau: -0.4 }).
 const same = (o) => JSON.stringify(hit(0, o).out) === JSON.stringify(hit(1, o).out);
 ok(same({ energy: 0.4, u: 0.5 }) && same({ energy: 2.5, u: 0.5, under: 0 }), 'blocks and pushes are the same from the first ball');
 
+// The time there is to meet it, for a swing and for a block.
+const time = (loose, energy) => { const b = new CK.Bat(L.test); b.loose = loose; b.energy = energy; return b.window.front; };
+ok(time(1, 6) < 0.5 * time(0, 6) && time(0.4, 6) > time(1, 6), 'a big shot has less than half the time first ball, and it comes back as you get your eye in');
+ok(time(1, 1) === time(0, 1) && time(1, 2.4) === time(0, 2.4), 'a block or a push has all the time it ever had');
+ok(hit(1, { tau: 0.6 }).m < 60 && hit(1).m > 70, `first ball, only good timing clears the rope (${hit(1).m.toFixed(0)} m, or ${hit(1, { tau: 0.6 }).m.toFixed(0)} m if it's late)`);
+
 // In a match: it lasts through a saved game, starts again for a new innings, and a break helps.
 const rnd = CK.rng(5);
 const c = { stage: 3, name: 'Test', country: 'Australia', log: [], order: 5 };
